@@ -20,8 +20,10 @@ const smooth01 = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return
 
 const HASH_TO_ZONE = {
   "#top": "about", "#work": "work", "#web": "web", "#skills": "skills", "#contact": "contact",
-  "#education": "education", "#achievements": "achievements", "#experience": "experience",
+  "#education": "education", "#achievements": "achievements", "#experience": "experience", "#now": "now",
 };
+// The "Now building" construction site sits on the lawn between About me and Experience
+const NOW_AT = { r: 8.6, deg: -112.5 };
 const ZONE_HASH = Object.fromEntries(Object.entries(HASH_TO_ZONE).map(([h, z]) => [z, h]));
 
 let world = null;
@@ -59,6 +61,7 @@ function createWorld() {
     loadingEl = $("w-loading"), progressEl = $("w-progress"), helpEl = $("w-help"), panel = $("w-panel"),
     panelTitle = $("w-panel-title"), panelBody = $("w-panel-body"), panelClose = $("w-panel-close"),
     lightbox = $("lightbox"), brand = $("w-brand"), worldEl = $("world");
+  const hasNow = !!$("now"); // no section on the page, no construction site on the island
 
   helpEl.innerHTML = coarse
     ? "Tap the ground to walk. Tap a landmark or its name to open it. Pinch to zoom."
@@ -438,7 +441,7 @@ function createWorld() {
       scene.add(l);
       lampLights.push(l);
       colliders.push({ x, z, r: 0.2 });
-    } else {
+    } else if (!(hasNow && k === 7)) { // k = 7 (−112.5°) is where the construction site goes
       tree(Math.cos(a) * 7.6, Math.sin(a) * 7.6, 0.75);
     }
   }
@@ -462,6 +465,190 @@ function createWorld() {
   });
 
   const builders = {
+    // Construction site for the "Now building" teaser: fenced dirt plot, tower crane, half-built frame
+    now(g, z, col) {
+      const site = new THREE.Group();
+      g.add(site);
+      const R = 1.85;
+      const dirt = canvasTexture(256, (c, s) => {
+        c.fillStyle = "#8b6b4b";
+        c.fillRect(0, 0, s, s);
+        for (let i = 0; i < 1800; i++) {
+          c.fillStyle = rand() < 0.5 ? "rgba(60, 40, 25, 0.35)" : "rgba(190, 160, 120, 0.3)";
+          c.beginPath();
+          c.arc(rand() * s, rand() * s, 0.6 + rand() * 1.8, 0, Math.PI * 2);
+          c.fill();
+        }
+      }, 2);
+      const patch = add(site, new THREE.CircleGeometry(R + 0.12, 40), new THREE.MeshStandardMaterial({ map: dirt, roughness: 1 }), 0, 0.012, 0, { cast: false, receive: true });
+      patch.rotation.x = -Math.PI / 2;
+
+      // Orange-and-white barrier fence with an opening toward the plaza (+z)
+      const stripes = canvasTexture(64, (c, s) => {
+        c.fillStyle = "#ffffff";
+        c.fillRect(0, 0, s, s);
+        c.fillStyle = "#f97316";
+        for (let x = -s; x < s * 2; x += 32) {
+          c.beginPath();
+          c.moveTo(x, 0);
+          c.lineTo(x + 16, 0);
+          c.lineTo(x + 16 + s, s);
+          c.lineTo(x + s, s);
+          c.closePath();
+          c.fill();
+        }
+      });
+      const railMat = new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.6 });
+      const postMat = mat(0xf2f2f2, { flatShading: false });
+      const gap = 0.5, t0 = Math.PI / 2 + gap, t1 = Math.PI / 2 - gap + Math.PI * 2, posts = 13;
+      let prev = null;
+      for (let i = 0; i <= posts; i++) {
+        const t = t0 + ((t1 - t0) * i) / posts, px = Math.cos(t) * R, pz = Math.sin(t) * R;
+        add(site, new THREE.CylinderGeometry(0.035, 0.035, 0.78, 6), postMat, px, 0.39, pz);
+        if (prev) {
+          const dx = px - prev[0], dz = pz - prev[1], len = Math.hypot(dx, dz);
+          for (const h of [0.36, 0.64]) {
+            const geo = new THREE.BoxGeometry(len, 0.09, 0.025);
+            const uv = geo.attributes.uv;
+            for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * len * 3);
+            const rail = add(site, geo, railMat, (px + prev[0]) / 2, h, (pz + prev[1]) / 2, { cast: false });
+            rail.rotation.y = Math.atan2(-dz, dx);
+          }
+        }
+        prev = [px, pz];
+      }
+
+      // Tower crane: lattice mast and jib (a cut-out texture), slowly slewing, with a blinking beacon
+      const lattice = (rx, ry) => {
+        const t = canvasTexture(64, (c, s) => {
+          c.strokeStyle = "#ffffff";
+          c.lineWidth = 7;
+          c.strokeRect(3.5, 3.5, s - 7, s - 7);
+          c.lineWidth = 5;
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.lineTo(s, s);
+          c.stroke();
+        });
+        t.repeat.set(rx, ry);
+        return new THREE.MeshStandardMaterial({ map: t, color: 0xf5c451, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.2 });
+      };
+      const yellow = mat(0xf5c451), steel = mat(0x8a9099), dark = mat(0x1f2937);
+      const crane = new THREE.Group();
+      crane.position.set(-0.95, 0, -0.55);
+      site.add(crane);
+      const H = 3.6;
+      add(crane, new THREE.BoxGeometry(0.5, 0.18, 0.5), mat(0x9aa1ab), 0, 0.09, 0, { receive: true });
+      add(crane, new THREE.BoxGeometry(0.22, H, 0.22), lattice(1, 16), 0, 0.18 + H / 2, 0);
+      const top = new THREE.Group();
+      top.position.y = 0.18 + H;
+      crane.add(top);
+      add(top, new THREE.BoxGeometry(0.3, 0.26, 0.3), yellow, 0, 0.13, 0);
+      add(top, new THREE.BoxGeometry(0.26, 0.24, 0.24), dark, 0.2, 0.12, 0.22);
+      add(top, new THREE.BoxGeometry(2.9, 0.16, 0.16), lattice(18, 1), 1.55, 0.34, 0);
+      add(top, new THREE.BoxGeometry(1.0, 0.14, 0.16), lattice(6, 1), -0.55, 0.34, 0);
+      add(top, new THREE.BoxGeometry(0.34, 0.3, 0.3), steel, -0.9, 0.22, 0);
+      add(top, new THREE.ConeGeometry(0.14, 0.75, 4), yellow, 0, 0.64, 0);
+      const tie = (a, b) => {
+        const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+        const m = add(top, new THREE.CylinderGeometry(0.01, 0.01, va.distanceTo(vb), 4), dark, (va.x + vb.x) / 2, (va.y + vb.y) / 2, (va.z + vb.z) / 2, { cast: false });
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.sub(va).normalize());
+      };
+      tie([0, 1.0, 0], [2.7, 0.42, 0]);
+      tie([0, 1.0, 0], [-0.95, 0.4, 0]);
+      const hookX = 1.9;
+      add(top, new THREE.BoxGeometry(0.16, 0.06, 0.2), dark, hookX, 0.24, 0);
+      add(top, new THREE.CylinderGeometry(0.008, 0.008, 1.7, 4), dark, hookX, -0.61, 0, { cast: false });
+      add(top, new THREE.BoxGeometry(0.1, 0.14, 0.1), yellow, hookX, -1.5, 0);
+      add(top, new THREE.BoxGeometry(0.9, 0.08, 0.12), mat(0x9aa1ab), hookX, -1.62, 0); // a beam on its way up
+      const beacon = new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff7a1a, emissiveIntensity: 1.5 });
+      add(top, new THREE.SphereGeometry(0.05, 8, 6), beacon, 0, 1.05, 0, { cast: false });
+      top.rotation.y = 0.6;
+      animate((t) => {
+        top.rotation.y = 0.6 + Math.sin(t * 0.12) * 1.2;
+        beacon.emissiveIntensity = Math.sin(t * 4) > 0 ? 2 : 0.2;
+      });
+
+      // Half-built concrete frame with scaffolding on its open side
+      const frame = new THREE.Group();
+      frame.position.set(0.55, 0, -0.45);
+      site.add(frame);
+      const concrete = mat(0xb9b4aa);
+      add(frame, new THREE.BoxGeometry(1.5, 0.12, 1.2), concrete, 0, 0.06, 0, { receive: true });
+      for (const [x, zz] of [[-0.68, -0.53], [0.68, -0.53], [-0.68, 0.53], [0.68, 0.53]]) {
+        add(frame, new THREE.BoxGeometry(0.12, 1.35, 0.12), concrete, x, 0.795, zz);
+      }
+      add(frame, new THREE.BoxGeometry(1.5, 0.1, 0.62), concrete, 0, 1.52, -0.29, { receive: true });
+      const rebar = mat(0x7a4b2a);
+      for (const [x, zz] of [[-0.68, 0.53], [0.68, 0.53]]) {
+        for (const o of [-0.03, 0.03]) add(frame, new THREE.CylinderGeometry(0.008, 0.008, 0.35, 4), rebar, x + o, 1.65, zz, { cast: false });
+      }
+      const pipe = mat(0x9ca3af, { flatShading: false, metalness: 0.4, roughness: 0.4 });
+      for (const x of [-0.75, 0, 0.75]) add(frame, new THREE.CylinderGeometry(0.018, 0.018, 1.7, 6), pipe, x, 0.85, 0.85);
+      for (const y of [0.6, 1.2]) add(frame, new THREE.BoxGeometry(1.6, 0.03, 0.03), pipe, 0, y, 0.85);
+      add(frame, new THREE.BoxGeometry(1.5, 0.04, 0.22), mat(0x9b6b3d), 0, 1.22, 0.78);
+
+      // Traffic cones by the entrance
+      const cone = mat(0xf97316, { flatShading: false }), band = mat(0xffffff, { flatShading: false });
+      for (const [x, zz] of [[-0.55, 1.35], [0.55, 1.35], [-0.8, 0.95]]) {
+        add(site, new THREE.ConeGeometry(0.09, 0.3, 12), cone, x, 0.15, zz);
+        add(site, new THREE.CylinderGeometry(0.045, 0.052, 0.05, 12), band, x, 0.16, zz, { cast: false });
+        add(site, new THREE.BoxGeometry(0.2, 0.025, 0.2), cone, x, 0.012, zz);
+      }
+
+      // Hazard-striped sign facing the plaza
+      const signTex = (() => {
+        const c = document.createElement("canvas");
+        c.width = 512;
+        c.height = 256;
+        const gc = c.getContext("2d"), t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        const draw = () => {
+          gc.fillStyle = "#10131a";
+          gc.fillRect(0, 0, 512, 256);
+          gc.save();
+          gc.beginPath();
+          gc.rect(0, 0, 512, 256);
+          gc.rect(22, 22, 468, 212);
+          gc.clip("evenodd");
+          gc.fillStyle = "#f5c451";
+          for (let x = -256; x < 768; x += 44) {
+            gc.beginPath();
+            gc.moveTo(x, 0);
+            gc.lineTo(x + 22, 0);
+            gc.lineTo(x + 22 - 256, 256);
+            gc.lineTo(x - 256, 256);
+            gc.closePath();
+            gc.fill();
+          }
+          gc.restore();
+          gc.textAlign = "center";
+          gc.fillStyle = "#f5c451";
+          gc.font = "600 64px Geist, system-ui, sans-serif";
+          gc.fillText("Now building", 256, 138);
+          gc.fillStyle = "#e8ecf6";
+          gc.font = "400 30px Geist, system-ui, sans-serif";
+          gc.fillText(coarse ? "Tap to open" : "Click to open", 256, 190);
+          t.needsUpdate = true;
+        };
+        draw();
+        if (document.fonts) document.fonts.load("600 64px Geist").then(draw, () => {});
+        return t;
+      })();
+      const sign = new THREE.Group();
+      sign.position.set(1.05, 0, 2.05);
+      sign.rotation.y = -0.25;
+      site.add(sign);
+      for (const x of [-0.5, 0.5]) add(sign, new THREE.CylinderGeometry(0.035, 0.035, 1.05, 6), mat(C.stone), x, 0.52, -0.04);
+      add(sign, new THREE.BoxGeometry(1.2, 0.64, 0.05), mat(0x10131a), 0, 1.05, -0.03);
+      add(sign, new THREE.PlaneGeometry(1.14, 0.57), screenMat(signTex), 0, 1.05, 0.0, { cast: false });
+
+      pick(site, z.target);
+      col(0, 0, 1.95);
+      col(1.05, 2.05, 0.35);
+    },
+
     about(g, z, col) {
       const board = new THREE.Group();
       g.add(board);
@@ -709,11 +896,22 @@ function createWorld() {
     { key: "achievements", title: "Achievements", labelY: 3.6, pad: 4.6 },
     { key: "experience", title: "Experience", labelY: 7.4, pad: 3.4 },
   ];
+  // Off the ring: placed by `at`, reached by stepping stones instead of a walkway
+  if (hasNow) ZONES.push({ key: "now", title: "Now building", labelY: 5.2, at: NOW_AT, stand: [0, 2.4] });
+  function stepStones(a, R) {
+    const stoneMat = mat(0xa8a29a, { flatShading: false, roughness: 0.9 });
+    for (let r = PLAZA_R + 0.55; r < R - 2.1; r += 0.6) {
+      const s = add(scene, new THREE.CylinderGeometry(0.26, 0.29, 0.06, 10), stoneMat,
+        Math.cos(a) * r + (rand() - 0.5) * 0.12, 0.03, Math.sin(a) * r + (rand() - 0.5) * 0.12, { cast: false, receive: true });
+      s.rotation.y = rand() * Math.PI;
+      s.scale.set(1 + (rand() - 0.5) * 0.2, 1, 1 + (rand() - 0.5) * 0.2);
+    }
+  }
   const zoneByKey = {};
   ZONES.forEach((z, i) => {
-    const a = THREE.MathUtils.degToRad(-90 + i * 45);
+    const a = THREE.MathUtils.degToRad(z.at ? z.at.deg : -90 + i * 45), R = z.at ? z.at.r : ZONE_R;
     const g = new THREE.Group();
-    g.position.set(Math.cos(a) * ZONE_R, 0, Math.sin(a) * ZONE_R);
+    g.position.set(Math.cos(a) * R, 0, Math.sin(a) * R);
     g.rotation.y = Math.atan2(-g.position.x, -g.position.z);
     scene.add(g);
     z.target = zoneTarget(z);
@@ -728,7 +926,10 @@ function createWorld() {
     z.standWorld = g.localToWorld(new THREE.Vector3(sx, 0, sz));
     z.anchor = new THREE.Vector3(g.position.x, z.labelY, g.position.z);
     z.az = Math.atan2(-Math.cos(a), -Math.sin(a)); // camera azimuth that looks straight at this landmark
-    buildWalk(z, a);
+    if (z.at) {
+      Object.assign(z, { ux: Math.cos(a), uz: Math.sin(a), cx: g.position.x, cz: g.position.z, R });
+      stepStones(a, R);
+    } else buildWalk(z, a);
 
     const label = document.createElement("button");
     label.type = "button";
@@ -749,8 +950,12 @@ function createWorld() {
   function paved(x, z, m = 0) {
     if (Math.hypot(x, z) < PLAZA_R + m) return true;
     for (const zn of ZONES) {
-      if (Math.hypot(x - zn.cx, z - zn.cz) < zn.pad + m) return true;
       const t = x * zn.ux + z * zn.uz, lat = Math.abs(z * zn.ux - x * zn.uz);
+      if (zn.at) { // the stepping-stone lane (the site itself is kept clear by its collider)
+        if (t > PLAZA_R && t < zn.R - 1.9 && lat < 0.45 + m) return true;
+        continue;
+      }
+      if (Math.hypot(x - zn.cx, z - zn.cz) < zn.pad + m) return true;
       if (t > PLAZA_R - 0.3 && t < ZONE_R - zn.pad + 0.3 && lat < PATH_W / 2 + 0.15 + m) return true;
     }
     return false;
@@ -971,8 +1176,9 @@ function createWorld() {
   /* ---------- Movement ---------- */
   const keys = new Set();
   const MOVE_KEYS = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"];
-  let moveTarget = null, lastDist = Infinity, stuckT = 0;
-  function setMoveTarget(v) { moveTarget = v ? v.clone() : null; lastDist = Infinity; stuckT = 0; }
+  // face: optional point to turn toward on arrival (the landmark), so re-clicking never turns him around
+  let moveTarget = null, faceTarget = null, lastDist = Infinity, stuckT = 0;
+  function setMoveTarget(v, face = null) { moveTarget = v ? v.clone() : null; faceTarget = face; lastDist = Infinity; stuckT = 0; }
 
   function steer(dx, dz, distToTarget) {
     let sx = dx, sz = dz;
@@ -1020,16 +1226,19 @@ function createWorld() {
     let dx = bc * ix - bs * iy, dz = -bs * ix - bc * iy, want = 0;
     if (dx || dz) {
       moveTarget = null;
+      faceTarget = null;
       const l = Math.hypot(dx, dz);
       heading.set(dx / l, dz / l);
       want = JOG;
     } else if (moveTarget) {
       const vx = moveTarget.x - pos.x, vz = moveTarget.z - pos.z, d = Math.hypot(vx, vz);
-      if (d < 0.08) moveTarget = null;
-      else {
+      if (d < 0.08) {
+        moveTarget = null;
+        vel = Math.min(vel, 0.4); // settle on the spot rather than drifting past it
+      } else {
         [dx, dz] = steer(vx / d, vz / d, d);
         heading.set(dx, dz);
-        want = Math.min(JOG, Math.sqrt(2 * DECEL * d) + 0.15); // ease into a stop on arrival
+        want = Math.min(JOG, Math.sqrt(2 * DECEL * d) + 0.05); // ease into a stop on arrival
         if (d < lastDist - 0.02) { lastDist = d; stuckT = 0; } else if ((stuckT += dt) > 0.8) moveTarget = null;
       }
     }
@@ -1042,6 +1251,8 @@ function createWorld() {
       pos.z += heading.y * vel * dt;
       yawTarget = Math.atan2(heading.x, heading.y);
     }
+    // Once he has arrived at a landmark, turn to face it
+    if (!moveTarget && faceTarget) yawTarget = Math.atan2(faceTarget.x - pos.x, faceTarget.z - pos.z);
     resolveCollisions();
 
     yaw += wrapAngle(yawTarget - yaw) * (1 - Math.exp(-dt * 10));
@@ -1157,7 +1368,8 @@ function createWorld() {
     const hit = ray.intersectObjects(pickables, false)[0];
     if (hit) {
       const t = hit.object.userData.target;
-      setMoveTarget(zoneByKey[t.zone]?.standWorld);
+      const zt = zoneByKey[t.zone];
+      setMoveTarget(zt?.standWorld, zt ? new THREE.Vector3(zt.cx, 0, zt.cz) : null);
       openPanel(t);
       return;
     }
@@ -1275,7 +1487,7 @@ function createWorld() {
   function openZone(key) {
     const z = zoneByKey[key];
     if (!z) return;
-    setMoveTarget(z.standWorld);
+    setMoveTarget(z.standWorld, new THREE.Vector3(z.cx, 0, z.cz));
     openPanel(z.target);
   }
   panelClose.addEventListener("click", () => closePanel());

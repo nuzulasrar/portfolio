@@ -82,7 +82,7 @@
 // Tile glow: tracks the pointer so the accent glow sits under the cursor
 (function () {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const sel = ".tile, .project, .mini, .role, .skill-card, .notes, .card, .edu";
+  const sel = ".tile, .project, .mini, .role, .skill-card, .notes, .card, .edu, .now-card";
   document.addEventListener("pointermove", (e) => {
     const tile = e.target.closest && e.target.closest(sel);
     if (!tile) return;

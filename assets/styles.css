@@ -62,18 +62,18 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.08; letter-spacing: -0.03em; font-wei
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 
 /* ---------- Shared tile surface ---------- */
-.tile, .project, .mini, .role, .skill-card, .notes, .card, .edu {
+.tile, .project, .mini, .role, .skill-card, .notes, .card, .edu, .now-card {
   position: relative; isolation: isolate;
   background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
 }
 /* Cursor-following glow, painted under the tile's content */
-.tile::after, .project::after, .mini::after, .role::after, .skill-card::after, .notes::after, .card::after, .edu::after {
+.tile::after, .project::after, .mini::after, .role::after, .skill-card::after, .notes::after, .card::after, .edu::after, .now-card::after {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
   background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), var(--accent-soft), transparent 65%);
   opacity: 0; transition: opacity .35s var(--ease);
 }
 .tile:hover::after, .project:hover::after, .mini:hover::after, .role:hover::after, .skill-card:hover::after,
-.notes:hover::after, .card:hover::after, .edu:hover::after { opacity: 1; }
+.notes:hover::after, .card:hover::after, .edu:hover::after, .now-card:hover::after { opacity: 1; }
 
 /* ---------- Header ---------- */
 .site-header { position: sticky; top: 0; z-index: 50; padding: 12px 16px 0; }
@@ -227,6 +227,26 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.08; letter-spacing: -0.03em; font-wei
 
 /* ---------- Sections ---------- */
 section.block { padding: 72px 0; }
+
+/* ---------- Now building: a teaser tile right under the hero ---------- */
+section.block.now { padding: 0; }
+.now-card {
+  border-radius: var(--radius-xl); padding: 40px 40px 36px; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 48px; align-items: end;
+}
+.now-card::before { /* hazard stripe along the top edge */
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px;
+  background: repeating-linear-gradient(-45deg, #f5c451 0 12px, #10131a 12px 24px);
+}
+.now-card .status { margin-bottom: 14px; }
+.now-card .kicker { margin: 0 0 10px; }
+.now-card h2 { font-size: clamp(30px, 4vw, 46px); letter-spacing: -0.04em; }
+.now-card .now-text { color: var(--muted); max-width: 56ch; margin: 14px 0 0; font-size: 17px; }
+.now-card .tags { justify-content: flex-end; max-width: 300px; }
+@media (max-width: 700px) {
+  .now-card { grid-template-columns: 1fr; padding: 32px 22px 26px; }
+  .now-card .tags { justify-content: flex-start; }
+}
 .section-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 36px; flex-wrap: wrap; }
 .kicker, .section-head .kicker { font-family: var(--font-mono); font-size: 14px; color: var(--accent-ink); margin: 0 0 14px; letter-spacing: -0.01em; }
 .section-head h2 { font-size: clamp(32px, 4.4vw, 52px); letter-spacing: -0.04em; }
