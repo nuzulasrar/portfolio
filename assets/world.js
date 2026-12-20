@@ -3,16 +3,21 @@
 // the matching content from the classic page, so the two views never drift apart.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createAvatar } from "./avatar.js";
 
 const C = {
   bg: 0x0b1020, ground: 0x20384d, cliff: 0x10182b, plaza: 0x2a4560, path: 0x2c4a66,
   accent: 0x5eead4, live: 0xc6f36b, bezel: 0x05070d, frame: 0x18223a, stone: 0x2b3a55,
-  skin: 0xc58b62, hair: 0x17110d, shirt: 0x16171c, jeans: 0x2b3550, shoe: 0xe8ecf6,
   tree: 0x1f6f66, treeDark: 0x17564f, trunk: 0x4a3426, rock: 0x3a4a63, gold: 0xf5c451,
 };
-const ISLAND_R = 22, ZONE_R = 14, SPEED = 5.2, CHAR_R = 0.4;
+const ISLAND_R = 22, ZONE_R = 14, CHAR_R = 0.35;
+const JOG = 4.0, ACCEL = 8, DECEL = 11; // world units per second (squared)
+const ZOOM_MIN = 0.14, ZOOM_MAX = 1.25, ZOOM_INTRO = 0.085;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const coarse = matchMedia("(pointer: coarse)").matches;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth01 = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 const HASH_TO_ZONE = {
   "#top": "about", "#work": "work", "#web": "web", "#skills": "skills", "#contact": "contact",
@@ -42,7 +47,7 @@ function box(className, ...nodes) {
 }
 function aboutContent() {
   const grid = box("w-about");
-  for (const s of [".t-intro", ".t-portrait", ".s1", ".s2", ".s3", ".t-clients", ".t-stack"]) {
+  for (const s of [".t-intro", ".t-portrait", ".s1", ".s2", ".s3", ".t-clients"]) {
     const n = cloneOf(document.querySelector(".bento " + s));
     if (n) grid.append(n);
   }
@@ -54,11 +59,11 @@ function createWorld() {
   const canvas = $("world-canvas"), labelsEl = $("w-labels"), promptBtn = $("w-prompt"), tooltip = $("w-tooltip"),
     loadingEl = $("w-loading"), progressEl = $("w-progress"), helpEl = $("w-help"), panel = $("w-panel"),
     panelTitle = $("w-panel-title"), panelBody = $("w-panel-body"), panelClose = $("w-panel-close"),
-    lightbox = $("lightbox"), brand = $("w-brand");
+    lightbox = $("lightbox"), brand = $("w-brand"), worldEl = $("world");
 
   helpEl.innerHTML = coarse
-    ? "Tap the ground to walk. Tap a landmark or its name to open it."
-    : "Walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys. Click a landmark to open it, or press <kbd>E</kbd> when you're next to one.";
+    ? "Tap the ground to walk. Tap a landmark or its name to open it. Pinch to zoom."
+    : "Walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys. Click a landmark to open it, or press <kbd>E</kbd> when you're next to one. Scroll to zoom.";
 
   /* ---------- Renderer, scene, camera, lights ---------- */
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -74,7 +79,6 @@ function createWorld() {
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 220);
   const lookAt = new THREE.Vector3(0, 0, 0);
-  camera.position.set(0, 44, 50);
 
   scene.add(new THREE.HemisphereLight(0x9fc3ff, 0x0b1020, 1.15));
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.3);
@@ -87,12 +91,15 @@ function createWorld() {
   const rim = new THREE.DirectionalLight(C.accent, 0.7);
   rim.position.set(-14, 8, -16);
   scene.add(rim);
+  // Soft warm fill from the camera's side, so faces aren't lost when the sun is behind them
+  const fill = new THREE.DirectionalLight(0xffe2cc, 0.6);
+  scene.add(fill, fill.target);
 
   /* ---------- Loading ---------- */
   const manager = new THREE.LoadingManager();
   manager.onProgress = (_url, done, total) => { progressEl.style.width = `${Math.round((done / total) * 100)}%`; };
-  manager.onLoad = () => loadingEl.classList.add("done");
-  setTimeout(() => loadingEl.classList.add("done"), 9000);
+  manager.onLoad = () => { loadingEl.classList.add("done"); beginIntro(); };
+  setTimeout(() => { loadingEl.classList.add("done"); beginIntro(); }, 9000);
   const texLoader = new THREE.TextureLoader(manager);
   const loadTex = (url) => {
     const t = texLoader.load(url);
@@ -258,63 +265,12 @@ function createWorld() {
     }
   }
 
-  /* ---------- Avatar: a mini Nuzul ---------- */
-  const avatar = (() => {
-    const g = new THREE.Group();
-    const skin = smooth(C.skin, { roughness: 0.7 }), hair = mat(C.hair), shirt = mat(C.shirt), jeans = mat(C.jeans),
-      shoe = mat(C.shoe), dark = smooth(0x0a0a0c, { roughness: 0.35 });
-    const hips = new THREE.Group();
-    hips.position.y = 0.78;
-    g.add(hips);
-    const legs = [-1, 1].map((s) => {
-      const leg = new THREE.Group();
-      leg.position.x = 0.13 * s;
-      hips.add(leg);
-      add(leg, new THREE.CapsuleGeometry(0.11, 0.48, 4, 8), jeans, 0, -0.35, 0);
-      add(leg, new THREE.BoxGeometry(0.2, 0.12, 0.32), shoe, 0, -0.72, 0.05);
-      return leg;
-    });
-    const torso = new THREE.Group();
-    torso.position.y = 0.78;
-    g.add(torso);
-    add(torso, new RoundedBoxGeometry(0.58, 0.62, 0.34, 3, 0.12), shirt, 0, 0.33, 0);
-    const arms = [-1, 1].map((s) => {
-      const arm = new THREE.Group();
-      arm.position.set(0.37 * s, 0.56, 0);
-      torso.add(arm);
-      add(arm, new THREE.CapsuleGeometry(0.085, 0.22, 4, 8), shirt, 0, -0.14, 0);
-      add(arm, new THREE.CapsuleGeometry(0.07, 0.2, 4, 8), skin, 0, -0.42, 0);
-      return arm;
-    });
-    add(torso, new THREE.CylinderGeometry(0.09, 0.1, 0.14, 10), skin, 0, 0.68, 0);
-    const head = new THREE.Group();
-    head.position.y = 0.98;
-    torso.add(head);
-    add(head, new THREE.SphereGeometry(0.3, 18, 14), skin);
-    const cap = add(head, new THREE.SphereGeometry(0.318, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, 0, 0.04, -0.02);
-    cap.rotation.x = -0.42;
-    const back = add(head, new THREE.SphereGeometry(0.3, 14, 12), hair, 0, -0.04, -0.09);
-    back.scale.set(1.05, 0.98, 0.86);
-    add(head, new THREE.SphereGeometry(0.13, 10, 8), hair, 0, 0.1, -0.33); // tied-back bun
-    for (const [x, y, z, r] of [[-0.16, 0.24, 0.06, 0.09], [0.15, 0.25, 0.04, 0.09], [0, 0.29, -0.04, 0.1], [0.02, 0.26, 0.12, 0.08]]) {
-      add(head, new THREE.SphereGeometry(r, 8, 6), hair, x, y, z); // curls on top
-    }
-    for (const s of [-1, 1]) {
-      add(head, new THREE.SphereGeometry(0.03, 8, 6), dark, 0.11 * s, 0.02, 0.272);
-      add(head, new THREE.TorusGeometry(0.085, 0.018, 6, 18), dark, 0.11 * s, 0.025, 0.29);
-      add(head, new THREE.BoxGeometry(0.02, 0.02, 0.3), dark, 0.2 * s, 0.03, 0.14);
-    }
-    add(head, new THREE.BoxGeometry(0.06, 0.02, 0.02), dark, 0, 0.035, 0.295);
-    add(head, new THREE.BoxGeometry(0.16, 0.035, 0.05), hair, 0, -0.1, 0.27); // moustache
-    const goatee = add(head, new THREE.SphereGeometry(0.07, 8, 6), hair, 0, -0.22, 0.22);
-    goatee.scale.set(1, 1.3, 0.7);
-    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    scene.add(g);
-    return { g, legs, arms, torso };
-  })();
-  const pos = avatar.g.position;
-  let yaw = Math.PI, yawTarget = Math.PI, walkPhase = 0;
-  avatar.g.rotation.y = yaw;
+  /* ---------- Avatar (see avatar.js) ---------- */
+  const avatar = createAvatar({ reduceMotion });
+  scene.add(avatar.group);
+  const pos = avatar.group.position;
+  let yaw = Math.PI, yawTarget = Math.PI;
+  avatar.group.rotation.y = yaw;
 
   // Tap marker
   const marker = add(scene, new THREE.RingGeometry(0.35, 0.5, 32), new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, opacity: 0 }), 0, 0.07, 0, { cast: false });
@@ -418,11 +374,14 @@ function createWorld() {
       ring.position.set(0, 2.5, -0.5);
       bench.add(ring);
       const cube = new RoundedBoxGeometry(0.72, 0.72, 0.72, 2, 0.08);
-      const logos = [...document.querySelectorAll(".logo-grid img")].slice(0, 10);
+      // The tools that matter most get a cube; titles match the tech-stack tiles on the classic page
+      const featured = ["React / React Native", "Expo", "TypeScript", "JavaScript", "Next.js", "Laravel",
+        "Firebase", "AWS", "MongoDB", "MySQL", "Tailwind CSS", "PHP"];
+      const logos = featured.map((t) => document.querySelector(`.logo-grid .logo[title="${t}"] img`)).filter(Boolean);
       const cubes = logos.map((img, i) => {
         const a = (i / logos.length) * Math.PI * 2;
         const m = add(ring, cube, new THREE.MeshStandardMaterial({ map: logoTexture(img.getAttribute("src")), roughness: 0.5 }),
-          Math.cos(a) * 1.9, Math.sin(i * 1.7) * 0.35, Math.sin(a) * 1.9);
+          Math.cos(a) * 2.1, Math.sin(i * 1.7) * 0.35, Math.sin(a) * 2.1);
         m.rotation.set(rand(), rand() * 3, 0);
         return m;
       });
@@ -488,13 +447,15 @@ function createWorld() {
     achievements(g, z, col) {
       const grp = new THREE.Group();
       g.add(grp);
+      const podium = new THREE.Group();
+      grp.add(podium);
       for (const [x, h] of [[-1.0, 0.55], [0, 0.85], [1.0, 0.4]]) {
-        add(grp, new THREE.BoxGeometry(1.0, h, 1.0), mat(x === 0 ? C.frame : C.stone), x, h / 2, 0, { receive: true });
+        add(podium, new THREE.BoxGeometry(1.0, h, 1.0), mat(x === 0 ? C.frame : C.stone), x, h / 2, 0, { receive: true });
       }
       const gold = new THREE.MeshStandardMaterial({ color: C.gold, metalness: 0.35, roughness: 0.35, emissive: 0x6b4a00, emissiveIntensity: 0.35, side: THREE.DoubleSide });
       const trophy = new THREE.Group();
       trophy.position.y = 0.85;
-      grp.add(trophy);
+      podium.add(trophy);
       add(trophy, new THREE.BoxGeometry(0.6, 0.18, 0.6), mat(C.bezel), 0, 0.09, 0);
       add(trophy, new THREE.CylinderGeometry(0.08, 0.14, 0.4, 10), gold, 0, 0.38, 0);
       add(trophy, new THREE.CylinderGeometry(0.42, 0.16, 0.62, 18, 1, true), gold, 0, 0.88, 0);
@@ -502,12 +463,15 @@ function createWorld() {
         const h = add(trophy, new THREE.TorusGeometry(0.17, 0.04, 8, 16, Math.PI), gold, 0.44 * s, 0.92, 0);
         h.rotation.z = -Math.PI / 2 * s;
       }
-      const certs = [...document.querySelectorAll('#achievements img[src*="cert-"]')].slice(0, 2);
+      // One easel per certificate, inner pair first; each opens its own certificate card
+      const slots = [[-2.3, 0.3, 0.35], [2.3, 0.3, -0.35], [-3.75, -0.6, 0.6], [3.75, -0.6, -0.6]];
+      const certs = [...document.querySelectorAll('#achievements img[src*="cert-"]')].slice(0, slots.length);
       certs.forEach((img, i) => {
-        const s = i === 0 ? -1 : 1;
+        const [ex, ez, er] = slots[i];
+        const card = img.closest("article");
         const easel = new THREE.Group();
-        easel.position.set(2.5 * s, 0, 0.2);
-        easel.rotation.y = -0.35 * s;
+        easel.position.set(ex, 0, ez);
+        easel.rotation.y = er;
         grp.add(easel);
         for (const lx of [-0.45, 0.45]) {
           const leg = add(easel, new THREE.BoxGeometry(0.06, 1.6, 0.06), mat(C.trunk), lx, 0.78, -0.08);
@@ -519,9 +483,11 @@ function createWorld() {
         frame.rotation.x = -0.12;
         const pic = add(frame, new THREE.PlaneGeometry(bw, bh), screenMat(loadTex(img.getAttribute("src"))), 0, 0, 0.032, { cast: false });
         pic.renderOrder = 1;
-        col(2.5 * s, 0.2, 0.55);
+        col(ex, ez, 0.55);
+        const title = card?.querySelector("h3")?.textContent || "Certificate";
+        pick(easel, { title, tip: `${title} certificate`, zone: z.key, hash: "#achievements", content: () => box("wrap", box("card-grid one", cloneOf(card))) });
       });
-      pick(grp, z.target);
+      pick(podium, z.target);
       animate((t) => { trophy.rotation.y = t * 0.6; });
       col(0, 0, 1.5);
     },
@@ -635,6 +601,8 @@ function createWorld() {
     if (r > maxR) { pos.x *= maxR / r; pos.z *= maxR / r; }
   }
 
+  let vel = 0;
+  const heading = new THREE.Vector2(0, -1);
   function update(dt, t) {
     // Keys move relative to the screen. The basis is frozen while a key is held,
     // so the camera swinging round doesn't bend the path you're walking.
@@ -645,68 +613,80 @@ function createWorld() {
       if (keys.has("w") || keys.has("arrowup")) iy += 1;
       if (keys.has("s") || keys.has("arrowdown")) iy -= 1;
     }
-    if (!ix && !iy) basisAz = camAz;
+    if (!ix && !iy) basisAz = intro ? 0 : camAz;
     const bs = Math.sin(basisAz), bc = Math.cos(basisAz);
-    let dx = bc * ix - bs * iy, dz = -bs * ix - bc * iy;
+    let dx = bc * ix - bs * iy, dz = -bs * ix - bc * iy, want = 0;
     if (dx || dz) {
       moveTarget = null;
       const l = Math.hypot(dx, dz);
-      dx /= l; dz /= l;
+      heading.set(dx / l, dz / l);
+      want = JOG;
     } else if (moveTarget) {
       const vx = moveTarget.x - pos.x, vz = moveTarget.z - pos.z, d = Math.hypot(vx, vz);
-      if (d < 0.12) moveTarget = null;
+      if (d < 0.08) moveTarget = null;
       else {
         [dx, dz] = steer(vx / d, vz / d, d);
+        heading.set(dx, dz);
+        want = Math.min(JOG, Math.sqrt(2 * DECEL * d) + 0.15); // ease into a stop on arrival
         if (d < lastDist - 0.02) { lastDist = d; stuckT = 0; } else if ((stuckT += dt) > 0.8) moveTarget = null;
       }
     }
-    const moving = !!(dx || dz);
-    if (moving) {
+    // Speed up and slow down instead of starting and stopping instantly
+    vel += clamp(want - vel, -DECEL * dt, ACCEL * dt);
+    const px = pos.x, pz = pos.z;
+    if (vel > 0.001) {
       if (!helpEl.classList.contains("faded")) helpEl.classList.add("faded");
-      pos.x += dx * SPEED * dt;
-      pos.z += dz * SPEED * dt;
-      yawTarget = Math.atan2(dx, dz);
+      pos.x += heading.x * vel * dt;
+      pos.z += heading.y * vel * dt;
+      yawTarget = Math.atan2(heading.x, heading.y);
     }
     resolveCollisions();
 
-    const diff = ((yawTarget - yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    yaw += diff * (1 - Math.exp(-dt * 12));
-    avatar.g.rotation.y = yaw;
-
-    const k = 1 - Math.exp(-dt * 14);
-    walkPhase += moving ? dt * 10 : 0;
-    const swing = moving ? Math.sin(walkPhase) * 0.7 : 0;
-    avatar.legs[0].rotation.x += (swing - avatar.legs[0].rotation.x) * k;
-    avatar.legs[1].rotation.x += (-swing - avatar.legs[1].rotation.x) * k;
-    avatar.arms[0].rotation.x += (-swing * 0.8 - avatar.arms[0].rotation.x) * k;
-    avatar.arms[1].rotation.x += (swing * 0.8 - avatar.arms[1].rotation.x) * k;
-    avatar.torso.position.y = 0.78 + (moving ? Math.abs(Math.sin(walkPhase)) * 0.05 : reduceMotion ? 0 : Math.sin(t * 2) * 0.008);
+    yaw += wrapAngle(yawTarget - yaw) * (1 - Math.exp(-dt * 10));
+    avatar.group.rotation.y = yaw;
+    // Animate from the distance actually covered, so the feet never slide when pushing against something
+    const covered = dt > 0 ? Math.hypot(pos.x - px, pos.z - pz) / dt : 0;
+    avatar.update(dt, t, covered, wave);
   }
 
   /* ---------- Camera ---------- */
-  // The camera follows from behind at azimuth camAz (0 = looking north). When you
-  // arrive at a landmark it swings round so you always see the landmark's front.
-  let camAz = 0, camAzTarget = 0, basisAz = 0, camDist = 19, camH = 15.5, lookAhead = 0, viewShift = 0;
+  // The camera follows from behind at azimuth camAz (0 = looking north). When you arrive
+  // at a landmark it swings round so you always see the landmark's front. zoom scales the
+  // distance; close in, the camera drops to eye level and frames the whole figure.
+  let camAz = 0, camAzTarget = 0, basisAz = 0, baseDist = 24.5, basePitch = 0.68, lookAhead = 0, viewShift = 0;
+  let zoom = 1, zoomTarget = 1;
   const wrapAngle = (a) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
   function updateOffset() {
     // Portrait screens see a narrow slice, so look down more steeply and a little ahead of the avatar
     const narrow = camera.aspect < 0.8;
     camera.fov = narrow ? 50 : 40;
     camera.updateProjectionMatrix();
-    camH = narrow ? 24 : 15.5;
-    camDist = narrow ? 17 : 19;
+    const h = narrow ? 24 : 15.5, d = narrow ? 17 : 19;
+    baseDist = Math.hypot(h, d);
+    basePitch = Math.atan2(h, d);
     lookAhead = narrow ? 3 : 0;
+    // The opening close-up frames a little wider on portrait screens, so the waving hand stays in view
+    if (intro === "pending" || intro === "hello") zoom = zoomTarget = narrow ? 0.12 : ZOOM_INTRO;
   }
   const desired = new THREE.Vector3(), focus = new THREE.Vector3();
   function updateCamera(dt, snap) {
-    if (near) camAzTarget = near.az;
-    camAz += wrapAngle(camAzTarget - camAz) * (snap ? 1 : 1 - Math.exp(-dt * 2.2));
-    desired.set(pos.x + Math.sin(camAz) * camDist, camH, pos.z + Math.cos(camAz) * camDist);
-    focus.set(pos.x - Math.sin(camAz) * lookAhead, 1, pos.z - Math.cos(camAz) * lookAhead);
-    const k = snap ? 1 : 1 - Math.exp(-dt * 3);
+    if (near && !intro) camAzTarget = near.az;
+    const azRate = intro === "out" ? 1.4 : 2.2, zoomRate = intro === "out" ? 1.3 : 8;
+    camAz += wrapAngle(camAzTarget - camAz) * (snap ? 1 : 1 - Math.exp(-dt * azRate));
+    zoom += (zoomTarget - zoom) * (snap ? 1 : 1 - Math.exp(-dt * zoomRate));
+    const far = smooth01(ZOOM_MIN, 0.65, zoom);
+    const pitch = lerp(0.16, basePitch, far);
+    const fy = lerp(lerp(1.62, 1.15, smooth01(ZOOM_INTRO, 0.16, zoom)), 1.0, smooth01(0.2, 0.65, zoom));
+    const dist = baseDist * zoom, hd = Math.cos(pitch) * dist, ahead = lookAhead * far;
+    desired.set(pos.x + Math.sin(camAz) * hd, fy + Math.sin(pitch) * dist, pos.z + Math.cos(camAz) * hd);
+    focus.set(pos.x - Math.sin(camAz) * ahead, fy, pos.z - Math.cos(camAz) * ahead);
+    const k = snap ? 1 : 1 - Math.exp(-dt * (intro ? 6 : 3));
     camera.position.lerp(desired, k);
     lookAt.lerp(focus, k);
     camera.lookAt(lookAt);
+    fill.position.copy(camera.position).add(fill.target.position.copy(lookAt).sub(camera.position).cross(camera.up).setLength(4));
+    fill.position.y += 3;
+    fill.target.position.copy(lookAt);
 
     // With the panel open on a wide screen, shift the view so the avatar stays in the uncovered part
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -718,17 +698,55 @@ function createWorld() {
     } else camera.setViewOffset(w, h, viewShift, 0, w, h);
   }
 
-  /* ---------- Pointer: click landmarks, tap ground to walk, hover tooltips ---------- */
+  /* ---------- Intro: a close-up hello and a wave, then the camera pulls back ---------- */
+  let intro = reduceMotion ? null : "pending", introT = 0, wave = 0;
+  if (intro) { camAz = camAzTarget = Math.PI; zoom = zoomTarget = ZOOM_INTRO; }
+  function beginIntro() { if (intro === "pending") { intro = "hello"; introT = 0; } }
+  function endIntro() {
+    if (intro !== "pending" && intro !== "hello") return;
+    intro = "out";
+    camAzTarget = 0;
+    zoomTarget = 1;
+    basisAz = 0;
+  }
+  function updateIntro(dt) {
+    if (intro === "hello" && (introT += dt) > 2.8) endIntro();
+    if (intro === "out" && Math.abs(zoom - zoomTarget) < 0.02 && Math.abs(wrapAngle(camAz - camAzTarget)) < 0.03) intro = null;
+    const waving = intro === "hello" && introT > 0.35 && introT < 2.5;
+    wave += ((waving ? 1 : 0) - wave) * (1 - Math.exp(-dt * 6));
+    worldEl.classList.toggle("intro", intro === "pending" || intro === "hello");
+  }
+
+  /* ---------- Zoom: wheel, pinch, + and - keys, and the HUD buttons ---------- */
+  function zoomBy(f) {
+    endIntro();
+    zoomTarget = clamp(zoomTarget * f, ZOOM_MIN, ZOOM_MAX);
+  }
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * 0.0015)); }, { passive: false });
+  $("w-zoom-in").addEventListener("click", () => zoomBy(1 / 1.35));
+  $("w-zoom-out").addEventListener("click", () => zoomBy(1.35));
+
+  /* ---------- Pointer: click landmarks, tap ground to walk, pinch to zoom, hover tooltips ---------- */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const pointer = { x: 0, y: 0, mouse: false };
-  let down = null, hoverRoot = null;
+  const touches = new Map();
+  let down = null, hoverRoot = null, pinch = null;
   function setRay(x, y) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
   }
-  canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+  const spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  canvas.addEventListener("pointerdown", (e) => {
+    endIntro();
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { pinch = { d: spread(), z: zoomTarget }; down = null; }
+    else if (touches.size === 1) down = { x: e.clientX, y: e.clientY };
+  });
+  const release = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
+  canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("pointerup", (e) => {
+    release(e);
     if (!down) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     down = null;
@@ -748,7 +766,14 @@ function createWorld() {
       markerT = 1;
     }
   });
-  canvas.addEventListener("pointermove", (e) => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.mouse = e.pointerType === "mouse"; });
+  canvas.addEventListener("pointermove", (e) => {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    pointer.mouse = e.pointerType === "mouse";
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touches.size === 2) zoomTarget = clamp((pinch.z * pinch.d) / spread(), ZOOM_MIN, ZOOM_MAX);
+  });
   canvas.addEventListener("pointerleave", () => { pointer.mouse = false; });
 
   function updateHover(dt) {
@@ -821,6 +846,7 @@ function createWorld() {
   function openPanel(t) {
     const node = t.content();
     if (!node) return;
+    endIntro();
     panelBody.replaceChildren(node);
     panelBody.scrollTop = 0;
     panelTitle.textContent = t.title;
@@ -867,8 +893,10 @@ function createWorld() {
     if (panelOpen || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
     const k = e.key.toLowerCase();
-    if (MOVE_KEYS.includes(k)) { keys.add(k); e.preventDefault(); }
+    if (MOVE_KEYS.includes(k)) { endIntro(); keys.add(k); e.preventDefault(); }
     else if (k === "e" && near) { e.preventDefault(); openPanel(near.target); }
+    else if (k === "+" || k === "=") { e.preventDefault(); zoomBy(1 / 1.2); }
+    else if (k === "-" || k === "_") { e.preventDefault(); zoomBy(1.2); }
   }, true);
   document.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
   window.addEventListener("blur", () => keys.clear());
@@ -879,6 +907,7 @@ function createWorld() {
   function frame() {
     const dt = Math.min(clock.getDelta(), 0.05);
     elapsed += dt;
+    updateIntro(dt);
     update(dt, elapsed);
     for (const fn of animators) fn(elapsed, dt);
     if (markerT > 0) {
@@ -886,7 +915,7 @@ function createWorld() {
       marker.material.opacity = markerT;
       marker.scale.setScalar(1 + (1 - markerT) * 0.8);
     }
-    updateCamera(dt, first && reduceMotion);
+    updateCamera(dt, first);
     first = false;
     updateHover(dt);
     updateLabels();

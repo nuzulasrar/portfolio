@@ -145,7 +145,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.08; letter-spacing: -0.03em; font-wei
     "intro   intro   intro   portrait portrait phone"
     "intro   intro   intro   portrait portrait phone"
     "s1      s2      s3      clock    clock    phone"
-    "clients clients clients stack    stack    stack";
+    "clients clients clients clients  clients  clients";
 }
 .bento > .tile { border-radius: var(--radius-lg); padding: 22px; animation: rise .8s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
@@ -156,7 +156,6 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.08; letter-spacing: -0.03em; font-wei
 .s1 { grid-area: s1; } .s2 { grid-area: s2; } .s3 { grid-area: s3; }
 .t-clock { grid-area: clock; }
 .t-clients { grid-area: clients; }
-.t-stack { grid-area: stack; }
 
 .status { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 22px; font-size: 14px; color: var(--muted); }
 .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 22%, transparent); }
@@ -193,10 +192,6 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.08; letter-spacing: -0.03em; font-wei
 .t-clients ul { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 22px; }
 .t-clients li { font-size: 17px; font-weight: 500; letter-spacing: -0.015em; }
 
-.stack-chips { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.stack-chips li { height: 52px; border-radius: var(--radius-sm); background: #eef1f7; display: grid; place-items: center; padding: 10px; }
-.stack-chips img { max-height: 28px; max-width: 100%; width: auto; object-fit: contain; }
-
 @media (max-width: 1024px) {
   .bento {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -204,11 +199,10 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.08; letter-spacing: -0.03em; font-wei
       "intro    intro    intro   intro"
       "portrait portrait phone   phone"
       "s1       s2       s3      clock"
-      "clients  clients  stack   stack";
+      "clients  clients  clients clients";
   }
   .t-portrait img { aspect-ratio: 3 / 4; }
   .t-phone .shot img { height: 400px; }
-  .stack-chips { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 640px) {
   .hero { padding: 24px 0 48px; }
@@ -219,8 +213,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.08; letter-spacing: -0.03em; font-wei
       "portrait phone"
       "s1       s2"
       "s3       clock"
-      "clients  clients"
-      "stack    stack";
+      "clients  clients";
   }
   .bento > .tile:not(.t-portrait) { padding: 18px; }
   .bento > .t-intro { padding: 26px 22px; }
@@ -230,7 +223,6 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.08; letter-spacing: -0.03em; font-wei
   .t-phone .t-caption { display: none; }
   .t-portrait .badge { left: 8px; right: 8px; bottom: 8px; padding: 8px 10px; font-size: 11.5px; }
   .t-portrait .badge b { font-size: 12.5px; }
-  .stack-chips { grid-template-columns: repeat(3, 1fr); }
 }
 
 /* ---------- Sections ---------- */
@@ -363,7 +355,7 @@ section.block { padding: 72px 0; }
   transition: transform .2s var(--ease);
 }
 .logo:hover { transform: translateY(-2px); }
-[data-theme="light"] .logo, [data-theme="light"] .stack-chips li { background: #ffffff; border: 1px solid var(--line); }
+[data-theme="light"] .logo { background: #ffffff; border: 1px solid var(--line); }
 .logo img { max-height: 48px; max-width: 100%; width: auto; object-fit: contain; }
 .skill-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .skill-card { border-radius: var(--radius-lg); padding: 26px; }
@@ -523,6 +515,16 @@ html[data-view="3d"] .site-header, html[data-view="3d"] main, html[data-view="3d
 .w-help.faded { opacity: 0; visibility: hidden; transition: opacity .6s var(--ease), visibility 0s .6s; }
 .w-prompt[hidden], .w-tooltip[hidden] { display: none; }
 
+.w-zoom { position: absolute; top: 72px; right: 16px; display: flex; flex-direction: column; gap: 6px; }
+.w-zoom .icon-btn {
+  font: 500 20px/1 var(--font-sans); color: var(--text);
+  background: color-mix(in srgb, var(--surface) 76%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+
+/* During the opening close-up, keep the screen clear of labels and hints */
+.w-labels, .w-help, .w-prompt, .w-zoom { transition: opacity .5s var(--ease); }
+#world.intro .w-labels, #world.intro .w-help, #world.intro .w-prompt, #world.intro .w-zoom { opacity: 0; visibility: hidden; }
+
 .w-help {
   position: absolute; left: 16px; bottom: 16px; max-width: 330px; margin: 0; padding: 12px 14px; font-size: 13px; line-height: 1.7;
   color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-md);
@@ -565,13 +567,13 @@ html[data-view="3d"] .site-header, html[data-view="3d"] main, html[data-view="3d
 /* About panel: a compact re-arrangement of the hero tiles */
 .w-about {
   display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-areas: "intro intro intro" "portrait clients clients" "portrait stack stack" "s1 s2 s3";
+  grid-template-areas: "intro intro intro" "portrait clients clients" "s1 s2 s3";
 }
 .w-about > .tile { border-radius: var(--radius-lg); padding: 22px; }
 .w-about > .t-intro { grid-area: intro; padding: 32px; }
 .w-about > .t-portrait { grid-area: portrait; margin: 0; padding: 0; overflow: hidden; min-height: 280px; }
 .w-about .t-stat { gap: 12px; }
-.w-about .stack-chips { grid-template-columns: repeat(3, 1fr); }
+.card-grid.one { grid-template-columns: minmax(0, 560px); }
 
 @media (max-width: 640px) {
   .w-hud { top: 10px; left: 10px; right: 10px; }
@@ -581,6 +583,6 @@ html[data-view="3d"] .site-header, html[data-view="3d"] main, html[data-view="3d
   .w-panel-body > .wrap { padding: 0 14px; }
   .w-panel-body .project { padding: 18px; }
   .w-panel-body .card-grid { grid-template-columns: 1fr; }
-  .w-about { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "intro intro" "portrait portrait" "clients clients" "stack stack" "s1 s2" "s3 s3"; }
+  .w-about { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "intro intro" "portrait portrait" "clients clients" "s1 s2" "s3 s3"; }
   .w-about > .t-portrait { min-height: 0; aspect-ratio: 1; }
 }
