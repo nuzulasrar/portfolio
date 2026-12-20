@@ -104,3 +104,33 @@
 
 document.getElementById("year").textContent = new Date().getFullYear();
 
+// View switch: 3D island (default) or the classic page. <head> picks the starting view.
+(function () {
+  const root = document.documentElement;
+  let world = null;
+  const save = (v) => { try { localStorage.setItem("view", v); } catch (e) {} };
+
+  async function show3D(hash) {
+    root.dataset.view = "3d";
+    try {
+      world = world || await import("./world.js"); // resolved relative to this script
+      world.start();
+      if (hash) world.openHash(hash);
+    } catch (err) {
+      console.error("The 3D island could not load, showing the classic page instead.", err);
+      root.dataset.view = "classic";
+    }
+  }
+  function showClassic() {
+    const hash = world ? world.currentHash() : "";
+    if (world) world.stop();
+    root.dataset.view = "classic";
+    const target = hash && document.querySelector(hash);
+    if (target) target.scrollIntoView(); else window.scrollTo(0, 0);
+  }
+
+  document.getElementById("to-world").addEventListener("click", () => { save("3d"); show3D(); });
+  document.getElementById("to-classic").addEventListener("click", () => { save("classic"); showClassic(); });
+  if (root.dataset.view === "3d") show3D(location.hash);
+})();
+
