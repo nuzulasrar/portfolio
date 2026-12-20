@@ -1,11 +1,7 @@
-// Theme toggle: starts light (set on <html>) and remembers the visitor's choice when storage is available
+// Theme toggle: starts dark (set on <html>); a saved choice is applied by the inline script in <head>
 (function () {
   const root = document.documentElement;
   const btn = document.getElementById("theme-toggle");
-  try {
-    const saved = localStorage.getItem("theme");
-    if (saved === "light" || saved === "dark") root.dataset.theme = saved;
-  } catch (e) {}
 
   btn.addEventListener("click", () => {
     const next = root.dataset.theme === "dark" ? "light" : "dark";
@@ -81,6 +77,29 @@
     if (e.key === "ArrowLeft") show(index - 1);
     if (e.key === "ArrowRight") show(index + 1);
   });
+})();
+
+// Tile glow: tracks the pointer so the accent glow sits under the cursor
+(function () {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const sel = ".tile, .project, .mini, .role, .skill-card, .notes, .card, .edu";
+  document.addEventListener("pointermove", (e) => {
+    const tile = e.target.closest && e.target.closest(sel);
+    if (!tile) return;
+    const r = tile.getBoundingClientRect();
+    tile.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    tile.style.setProperty("--my", `${e.clientY - r.top}px`);
+  }, { passive: true });
+})();
+
+// Local time in Kuala Lumpur
+(function () {
+  const el = document.getElementById("kl-time");
+  if (!el) return;
+  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kuala_Lumpur", hour: "2-digit", minute: "2-digit", hour12: false });
+  const tick = () => { el.textContent = fmt.format(new Date()); };
+  tick();
+  setInterval(tick, 15000);
 })();
 
 document.getElementById("year").textContent = new Date().getFullYear();

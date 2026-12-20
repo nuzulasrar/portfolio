@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,18 +8,19 @@
 <meta property="og:title" content="Ahmad Nuzul Asrar | Web & Mobile App Developer">
 <meta property="og:description" content="React Native developer with 5+ years of shipping Android and iOS apps.">
 <meta property="og:image" content="assets/img/profile.webp">
-<meta name="theme-color" content="#7c3aed">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%237c3aed'/%3E%3Crect x='20' y='9' width='24' height='46' rx='6' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Cpath d='M28 16h8' stroke='%23ffffff' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='47' r='2.75' fill='%23ffffff'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0b1020">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1020'/%3E%3Crect x='20' y='9' width='24' height='46' rx='6' fill='none' stroke='%235eead4' stroke-width='4'/%3E%3Cpath d='M28 16h8' stroke='%235eead4' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='47' r='2.75' fill='%23c6f36b'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
 
 <header class="site-header">
-  <nav class="wrap nav" aria-label="Main">
-    <a class="brand" href="#top"><span class="brand-mark">N</span>Portfolio</a>
+  <nav class="nav" aria-label="Main">
+    <a class="brand" href="#top" aria-label="Ahmad Nuzul Asrar, back to top">nuzul<span>.</span></a>
     <ul class="nav-links" id="nav-links">
       <li><a href="#work">Work</a></li>
       <li><a href="#web">Web</a></li>
@@ -42,48 +43,68 @@
 <main id="top">
 
 <section class="hero">
-  <div class="wrap hero-grid">
-    <div>
-      <span class="eyebrow"><span class="dot"></span>Web &amp; Mobile App Developer · Kuala Lumpur, Malaysia</span>
-      <h1>Ahmad Nuzul <span class="accent">Asrar</span></h1>
-      <p class="tagline">React Native developer for Android, iOS &amp; the web</p>
+  <div class="wrap bento">
+    <div class="tile t-intro" style="--i:0">
+      <p class="status"><span class="dot"></span>Based in Kuala Lumpur, open to new projects</p>
+      <h1>Ahmad Nuzul Asrar</h1>
+      <p class="tagline">React Native developer for Android, iOS &amp; the web.</p>
       <p class="lede">I build and ship mobile apps <strong>from Figma design to the App Store and Play Store</strong>. Clients include hospitals, banks, property developers and e-commerce brands such as <strong>Sunway Medical Centre</strong>, <strong>Maybank MAE</strong> and <strong>UEM Sunrise</strong>.</p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="#work">See my work <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn btn-primary" href="#work">See my work</a>
         <a class="btn btn-ghost" href="mailto:nuzulasrar@gmail.com"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg> nuzulasrar@gmail.com</a>
       </div>
-      <div class="stats">
-        <div class="stat"><b>5+</b><span>years building</span></div>
-        <div class="stat"><b>13+</b><span>mobile apps</span></div>
-        <div class="stat"><b>6</b><span>companies</span></div>
-      </div>
     </div>
-    <div class="portrait">
+
+    <figure class="tile t-portrait" style="--i:1">
       <img src="assets/img/profile.webp" alt="Portrait of Ahmad Nuzul Asrar" width="1086" height="1448" fetchpriority="high">
-      <div class="badge"><b>Top 5 Grand Finalist</b>MetLife Hack4Job 2022</div>
+      <figcaption class="badge"><b>Top 5 Grand Finalist</b>MetLife Hack4Job 2022</figcaption>
+    </figure>
+
+    <div class="tile t-phone" data-gallery style="--i:2">
+      <button class="shot" type="button" aria-label="Enlarge: Sunway Medical Centre app home screen"><img src="assets/img/sunway-1.webp" alt="Sunway Medical Centre app home screen" width="485" height="1080" fetchpriority="high"></button>
+      <p class="t-caption">Now shipping: Sunway Medical Centre</p>
+    </div>
+
+    <div class="tile t-stat s1" style="--i:3"><b>5+</b><span>years building apps</span></div>
+    <div class="tile t-stat s2" style="--i:4"><b>13+</b><span>mobile apps shipped</span></div>
+    <div class="tile t-stat s3" style="--i:5"><b>6</b><span>companies</span></div>
+
+    <div class="tile t-clock" style="--i:6">
+      <p class="t-label">Local time in Kuala Lumpur</p>
+      <div class="clock-row"><p class="clock" id="kl-time">--:--</p><small>GMT+8</small></div>
+    </div>
+
+    <div class="tile t-clients" style="--i:7">
+      <p class="t-label">Shipped for</p>
+      <ul>
+        <li>Sunway Medical Centre</li>
+        <li>Maybank MAE</li>
+        <li>UEM Sunrise</li>
+        <li>Universiti Putra Malaysia</li>
+        <li>DND World</li>
+        <li>GT Nelson Realty</li>
+      </ul>
+    </div>
+
+    <div class="tile t-stack" style="--i:8">
+      <p class="t-label">Everyday stack</p>
+      <ul class="stack-chips">
+        <li title="React Native"><img src="assets/img/logos/react.svg" alt="React Native" width="569" height="512"></li>
+        <li title="Expo"><img src="assets/img/logos/expo.svg" alt="Expo" width="256" height="231"></li>
+        <li title="TypeScript"><img src="assets/img/logos/typescript.svg" alt="TypeScript" width="256" height="256"></li>
+        <li title="Next.js"><img src="assets/img/logos/nextjs.svg" alt="Next.js" width="394" height="80"></li>
+        <li title="Laravel"><img src="assets/img/logos/laravel.svg" alt="Laravel" width="256" height="264"></li>
+        <li title="Firebase"><img src="assets/img/logos/firebase.svg" alt="Firebase" width="749" height="205"></li>
+      </ul>
     </div>
   </div>
 </section>
-
-<div class="clients">
-  <div class="wrap">
-    <small>Shipped for</small>
-    <ul>
-      <li>Sunway Medical Centre</li>
-      <li>Maybank MAE</li>
-      <li>UEM Sunrise</li>
-      <li>Universiti Putra Malaysia</li>
-      <li>DND World</li>
-      <li>GT Nelson Realty</li>
-    </ul>
-  </div>
-</div>
 
 <section class="block" id="work">
   <div class="wrap">
     <div class="section-head">
       <div>
-        <p class="kicker">Selected work</p>
+        <p class="kicker">&lt;MobileApps /&gt;</p>
         <h2>Mobile apps I've built</h2>
       </div>
       <p class="sub">Scroll sideways through each app's screens. Tap any screenshot to see it full size.</p>
@@ -264,7 +285,7 @@
 
     <div class="section-head" style="margin-top:56px;margin-bottom:8px">
       <div>
-        <p class="kicker">More apps</p>
+        <p class="kicker">&lt;SmallerBuilds /&gt;</p>
         <h2 style="font-size:clamp(26px,3.2vw,34px)">Smaller builds &amp; internal tools</h2>
       </div>
     </div>
@@ -322,7 +343,7 @@
   <div class="wrap">
     <div class="section-head">
       <div>
-        <p class="kicker">Web &amp; personal projects</p>
+        <p class="kicker">&lt;WebProjects /&gt;</p>
         <h2>On the web</h2>
       </div>
       <p class="sub">Next.js, Laravel and React sites I've designed, built and hosted myself.</p>
@@ -365,7 +386,7 @@
   <div class="wrap">
     <div class="section-head">
       <div>
-        <p class="kicker">Experience</p>
+        <p class="kicker">&lt;Experience /&gt;</p>
         <h2>Where I've worked</h2>
       </div>
       <p class="sub">From university programmer to senior React Native roles at Accenture and N3xtechs.</p>
@@ -433,7 +454,7 @@
   <div class="wrap">
     <div class="section-head">
       <div>
-        <p class="kicker">Tech stack</p>
+        <p class="kicker">&lt;TechStack /&gt;</p>
         <h2>Tools I work with</h2>
       </div>
     </div>
@@ -464,7 +485,7 @@
 
     <div class="skill-cols">
       <div class="skill-card">
-        <h3><span>📱</span>Mobile</h3>
+        <h3><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></span>Mobile</h3>
         <ul>
           <li>React Native and Expo with TypeScript: hooks, useFocusEffect, React Navigation</li>
           <li>Detox (Jest) end-to-end tests of complete user journeys</li>
@@ -475,7 +496,7 @@
         </ul>
       </div>
       <div class="skill-card">
-        <h3><span>🌐</span>Web &amp; backend</h3>
+        <h3><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M7 14l2 2-2 2M12 18h4"/></svg></span>Web &amp; backend</h3>
         <ul>
           <li>Next.js 13, React JS, Tailwind CSS, Bootstrap 5, jQuery, Chart JS, Three JS</li>
           <li>Laravel 9 and PHP REST APIs; Node JS and Express with Mongoose</li>
@@ -485,7 +506,7 @@
         </ul>
       </div>
       <div class="skill-card">
-        <h3><span>🚀</span>Delivery &amp; teamwork</h3>
+        <h3><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M6 8.5v7M8.5 6H12a3 3 0 0 1 3 3v.5"/></svg></span>Delivery &amp; teamwork</h3>
         <ul>
           <li>Google Play Console, App Store Connect, TestFlight, EAS CLI, Gradle</li>
           <li>Git Flow branching and pull request code reviews in large teams</li>
@@ -499,7 +520,7 @@
 
     <div class="notes">
       <div>
-        <p class="kicker" style="font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-ink);margin:0 0 10px">Learning log</p>
+        <p class="kicker">&lt;LearningLog /&gt;</p>
         <h3>The stack I knew in May 2022</h3>
         <p>A snapshot of my notes from before I went full-time on React Native: HTML, CSS, PHP, Laravel 8, JavaScript, jQuery, React and FPX payment gateways. Tap to read them.</p>
       </div>
@@ -515,7 +536,7 @@
   <div class="wrap">
     <div class="section-head">
       <div>
-        <p class="kicker">Achievements</p>
+        <p class="kicker">&lt;Achievements /&gt;</p>
         <h2>Highlights</h2>
       </div>
     </div>
@@ -551,7 +572,7 @@
 
     <div class="section-head" style="margin-top:72px">
       <div>
-        <p class="kicker">Events &amp; training</p>
+        <p class="kicker">&lt;Events /&gt;</p>
         <h2 style="font-size:clamp(26px,3.2vw,34px)">Always learning</h2>
       </div>
     </div>
@@ -578,7 +599,7 @@
 
     <div class="section-head" style="margin-top:72px">
       <div>
-        <p class="kicker">Certificates</p>
+        <p class="kicker">&lt;Certificates /&gt;</p>
         <h2 style="font-size:clamp(26px,3.2vw,34px)">Verified online courses</h2>
       </div>
     </div>
@@ -618,7 +639,7 @@
   <div class="wrap">
     <div class="section-head">
       <div>
-        <p class="kicker">Education</p>
+        <p class="kicker">&lt;Education /&gt;</p>
         <h2>Universiti Teknologi MARA</h2>
       </div>
     </div>
