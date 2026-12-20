@@ -498,6 +498,9 @@ html[data-view="3d"] .site-header, html[data-view="3d"] main, html[data-view="3d
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
 .w-hud .brand { padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); }
+.w-hud-actions { display: flex; align-items: center; gap: 8px; }
+.w-time { display: inline-flex; align-items: center; gap: 6px; }
+.w-time svg { width: 16px; height: 16px; flex: 0 0 auto; }
 
 .w-labels { position: absolute; inset: 0; pointer-events: none; }
 .w-label {

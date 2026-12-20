@@ -6,11 +6,10 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { createAvatar } from "./avatar.js";
 
 const C = {
-  bg: 0x0b1020, ground: 0x20384d, cliff: 0x10182b, plaza: 0x2a4560, path: 0x2c4a66,
-  accent: 0x5eead4, live: 0xc6f36b, bezel: 0x05070d, frame: 0x18223a, stone: 0x2b3a55,
-  tree: 0x1f6f66, treeDark: 0x17564f, trunk: 0x4a3426, rock: 0x3a4a63, gold: 0xf5c451,
+  accent: 0x5eead4, live: 0xc6f36b, bezel: 0x05070d, frame: 0x18223a, stone: 0x46536b,
+  tree: 0x2f7d3a, treeDark: 0x24632e, trunk: 0x6b4a32, rock: 0x7b7f86, gold: 0xf5c451,
 };
-const ISLAND_R = 22, ZONE_R = 14, CHAR_R = 0.35;
+const ISLAND_R = 22, ZONE_R = 14, CHAR_R = 0.35, PLAZA_R = 4.6, PATH_W = 1.8;
 const JOG = 4.0, ACCEL = 8, DECEL = 11; // world units per second (squared)
 const ZOOM_MIN = 0.14, ZOOM_MAX = 1.25, ZOOM_INTRO = 0.085;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -74,13 +73,13 @@ function createWorld() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(C.bg);
-  scene.fog = new THREE.Fog(C.bg, 40, 85);
+  scene.fog = new THREE.Fog(0xc9e4fb, 40, 85); // colours are set by the day/night system
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 220);
   const lookAt = new THREE.Vector3(0, 0, 0);
 
-  scene.add(new THREE.HemisphereLight(0x9fc3ff, 0x0b1020, 1.15));
+  const hemi = new THREE.HemisphereLight(0xd6ecff, 0x5d8a45, 1.25);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.3);
   sun.position.set(14, 24, 12);
   sun.castShadow = true;
@@ -195,33 +194,210 @@ function createWorld() {
     return t;
   }
 
-  /* ---------- Island ---------- */
-  add(scene, new THREE.CylinderGeometry(ISLAND_R, ISLAND_R + 0.6, 1.2, 48), mat(C.ground), 0, -0.6, 0, { cast: false, receive: true });
-  const cliff = add(scene, new THREE.ConeGeometry(ISLAND_R + 0.6, 16, 48), mat(C.cliff), 0, -9.2, 0, { cast: false });
-  cliff.rotation.x = Math.PI;
-  const edge = add(scene, new THREE.TorusGeometry(ISLAND_R + 0.02, 0.06, 6, 128), new THREE.MeshBasicMaterial({ color: C.accent }), 0, 0.01, 0, { cast: false });
-  edge.rotation.x = Math.PI / 2;
-  add(scene, new THREE.CylinderGeometry(4.2, 4.2, 0.05, 48), mat(C.plaza, { flatShading: false }), 0, 0.025, 0, { cast: false, receive: true });
-  const plazaRing = add(scene, new THREE.TorusGeometry(4.2, 0.05, 6, 96), new THREE.MeshBasicMaterial({ color: C.accent }), 0, 0.06, 0, { cast: false });
-  plazaRing.rotation.x = Math.PI / 2;
-  const emblem = add(scene, new THREE.RingGeometry(0.9, 1.05, 48), new THREE.MeshBasicMaterial({ color: C.live }), 0, 0.06, 0, { cast: false });
-  emblem.rotation.x = -Math.PI / 2;
-
-  // Stars
-  {
-    const pts = [];
-    for (let i = 0; i < 700; i++) {
-      const r = 70 + Math.random() * 40, th = Math.random() * Math.PI * 2, ph = Math.acos(Math.random() * 1.6 - 0.6);
-      pts.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfe3ff, size: 0.4, fog: false, transparent: true, opacity: 0.85 })));
-  }
-
+  /* ---------- Island ground ---------- */
   // Seeded randomness so the island looks the same on every visit
   let seed = 7;
   const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const hash = (a, b, c) => { const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return s - Math.floor(s); };
+
+  // Ground textures are painted on canvases at load, so there are no image files to fetch
+  function canvasTexture(size, draw, repeat = 1) {
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    draw(c.getContext("2d"), size);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat, repeat);
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    return t;
+  }
+  function stone(g, x, y, w, h, r) {
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+    g.fill();
+  }
+  function drawGrass(g, s) {
+    g.fillStyle = "#5c9a46";
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 26; i++) { // soft light and dark patches, drawn wrapped so the tile repeats seamlessly
+      const x = rand() * s, y = rand() * s, r = 30 + rand() * 70, light = rand() < 0.5;
+      for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
+        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        gr.addColorStop(0, light ? "rgba(150, 200, 95, 0.35)" : "rgba(35, 85, 30, 0.35)");
+        gr.addColorStop(1, "rgba(0, 0, 0, 0)");
+        g.fillStyle = gr;
+        g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+    }
+    const blades = ["#4a8a3a", "#6aa951", "#3c7530", "#7fba5e", "#558f3f"];
+    g.lineWidth = 1;
+    for (let i = 0; i < 14000; i++) {
+      const x = rand() * s, y = rand() * s, len = 3 + rand() * 6, ang = -Math.PI / 2 + (rand() - 0.5) * 0.9;
+      g.strokeStyle = blades[(rand() * blades.length) | 0];
+      g.globalAlpha = 0.45 + rand() * 0.55;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      g.stroke();
+    }
+    g.globalAlpha = 0.6;
+    for (let i = 0; i < 160; i++) {
+      g.fillStyle = rand() < 0.5 ? "#ece6a4" : "#ffffff";
+      g.fillRect(rand() * s, rand() * s, 1.5, 1.5);
+    }
+    g.globalAlpha = 1;
+  }
+  // Running-bond pavers; one tile spans the walkway's width, and repeats along its length
+  function drawPavers(g, s) {
+    g.fillStyle = "#8b8478";
+    g.fillRect(0, 0, s, s);
+    const cols = 5, pw = s / cols, ph = s / 8;
+    for (let row = 0; row < 8; row++) {
+      const y = row * ph, off = row % 2 ? pw / 2 : 0;
+      for (let i = -1; i <= cols; i++) {
+        const x = i * pw + off;
+        g.fillStyle = `hsl(${34 + (rand() - 0.5) * 12}, 12%, ${72 + (rand() - 0.5) * 12}%)`;
+        stone(g, x + 3, y + 3, pw - 6, ph - 6, 6);
+        g.fillStyle = "rgba(255, 255, 255, 0.18)";
+        g.fillRect(x + 6, y + 4, pw - 12, 2);
+        g.fillStyle = "rgba(0, 0, 0, 0.12)";
+        g.fillRect(x + 6, y + ph - 6, pw - 12, 2);
+      }
+    }
+    for (let i = 0; i < 2500; i++) {
+      g.fillStyle = rand() < 0.5 ? "rgba(0, 0, 0, 0.08)" : "rgba(255, 255, 255, 0.08)";
+      g.fillRect(rand() * s, rand() * s, 1.5, 1.5);
+    }
+  }
+  // Rings of cobbles with a darker border; the plaza also gets a compass rose (north is up)
+  function drawCobbles(g, s, compass) {
+    const c = s / 2, ringW = s * 0.03, inner = compass ? s * 0.15 : s * 0.05;
+    g.fillStyle = "#8b8478";
+    g.fillRect(0, 0, s, s);
+    for (let r0 = inner; r0 < c - 1; r0 += ringW) {
+      const r1 = Math.min(c, r0 + ringW), rm = (r0 + r1) / 2, border = r1 > c - ringW * 2.2;
+      const n = Math.max(6, Math.round((2 * Math.PI * rm) / (ringW * 1.6))), off = rand() * Math.PI, gap = (ringW * 0.08) / rm;
+      for (let i = 0; i < n; i++) {
+        const a0 = off + (i / n) * Math.PI * 2 + gap, a1 = off + ((i + 1) / n) * Math.PI * 2 - gap;
+        g.beginPath();
+        g.arc(c, c, r1 - ringW * 0.08, a0, a1);
+        g.arc(c, c, r0 + ringW * 0.08, a1, a0, true);
+        g.closePath();
+        g.fillStyle = border
+          ? `hsl(${214 + (rand() - 0.5) * 8}, 9%, ${52 + (rand() - 0.5) * 8}%)`
+          : `hsl(${34 + (rand() - 0.5) * 12}, 12%, ${72 + (rand() - 0.5) * 12}%)`;
+        g.fill();
+      }
+    }
+    if (!compass) {
+      g.fillStyle = "hsl(214, 9%, 55%)";
+      g.beginPath();
+      g.arc(c, c, inner - ringW * 0.1, 0, Math.PI * 2);
+      g.fill();
+      return;
+    }
+    const R = inner - ringW * 0.15;
+    g.fillStyle = "#4b5568";
+    g.beginPath();
+    g.arc(c, c, R, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "#5eead4";
+    g.lineWidth = s * 0.006;
+    g.beginPath();
+    g.arc(c, c, R * 0.93, 0, Math.PI * 2);
+    g.stroke();
+    // Eight-point star: long points on the compass directions, short ones between
+    for (let k = 0; k < 8; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 4, len = k % 2 ? R * 0.55 : R * 0.86, w = k % 2 ? R * 0.12 : R * 0.16;
+      for (const side of [-1, 1]) {
+        g.fillStyle = side < 0 ? "#e2c48f" : "#b8935c";
+        g.beginPath();
+        g.moveTo(c, c);
+        g.lineTo(c + Math.cos(a) * len, c + Math.sin(a) * len);
+        g.lineTo(c + Math.cos(a + (side * Math.PI) / 2) * w, c + Math.sin(a + (side * Math.PI) / 2) * w);
+        g.closePath();
+        g.fill();
+      }
+    }
+    g.fillStyle = "#5eead4";
+    g.beginPath();
+    g.arc(c, c, R * 0.08, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  const grassMat = new THREE.MeshStandardMaterial({ map: canvasTexture(512, drawGrass, 9), roughness: 0.95 });
+  const paverMat = new THREE.MeshStandardMaterial({ map: canvasTexture(512, drawPavers), roughness: 0.85 });
+  const plazaMat = new THREE.MeshStandardMaterial({ map: canvasTexture(1024, (g, s) => drawCobbles(g, s, true)), roughness: 0.8 });
+  const padMat = new THREE.MeshStandardMaterial({ map: canvasTexture(512, (g, s) => drawCobbles(g, s, false)), roughness: 0.8 });
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0xbcb6aa, roughness: 0.8 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: C.accent, transparent: true }); // night-only outlines
+
+  const flat = (mesh) => { mesh.rotation.x = -Math.PI / 2; return mesh; };
+  flat(add(scene, new THREE.CircleGeometry(ISLAND_R, 96), grassMat, 0, 0, 0, { cast: false, receive: true }));
+  const lip = add(scene, new THREE.TorusGeometry(ISLAND_R - 0.08, 0.16, 6, 128), mat(0x4f8a3c), 0, -0.02, 0, { cast: false, receive: true });
+  lip.rotation.x = Math.PI / 2;
+  lip.scale.set(1, 1, 0.55);
+  add(scene, new THREE.CylinderGeometry(ISLAND_R, ISLAND_R + 0.6, 1.2, 64, 1, true), mat(0x6e4f36), 0, -0.6, 0, { cast: false });
+  { // Rocky underside: jagged cone with soil-to-stone colour bands
+    const geo = new THREE.ConeGeometry(ISLAND_R + 0.6, 16, 48, 8);
+    const p = geo.attributes.position, cols = [], soil = new THREE.Color(0x6e4f36), rockA = new THREE.Color(0x8a8076), rockB = new THREE.Color(0x544c45), tint = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = (y + 8) / 16; // 0 at the top edge, 1 at the tip
+      const n = hash(Math.round(x * 10), Math.round(y * 10), Math.round(z * 10));
+      if (k > 0.02 && k < 0.98) {
+        const sc = 1 + (n - 0.5) * 0.18;
+        p.setXYZ(i, x * sc, y + (n - 0.5) * 0.6, z * sc);
+      }
+      tint.copy(k < 0.1 ? soil : rockA).lerp(rockB, clamp(k * 1.1 + (n - 0.5) * 0.35, 0, 1));
+      cols.push(tint.r, tint.g, tint.b);
+    }
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+    const cliff = add(scene, geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), 0, -9.2, 0, { cast: false });
+    cliff.rotation.x = Math.PI;
+  }
+  const edgeGlow = add(scene, new THREE.TorusGeometry(ISLAND_R + 0.02, 0.06, 6, 128), glowMat, 0, 0.04, 0, { cast: false });
+  edgeGlow.rotation.x = Math.PI / 2;
+
+  // Cobbled plaza with a compass rose, ringed by a low curb that opens onto each walkway
+  flat(add(scene, new THREE.CircleGeometry(PLAZA_R, 96), plazaMat, 0, 0.018, 0, { cast: false, receive: true }));
+  const plazaGlow = add(scene, new THREE.TorusGeometry(PLAZA_R + 0.08, 0.04, 6, 96), glowMat, 0, 0.1, 0, { cast: false });
+  plazaGlow.rotation.x = Math.PI / 2;
+  function curbArc(cx, cz, r, a0, a1) {
+    const n = Math.max(8, Math.ceil((a1 - a0) * r * 3)), pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = a0 + ((a1 - a0) * i) / n;
+      pts.push(new THREE.Vector3(cx + Math.cos(t) * r, 0.035, cz + Math.sin(t) * r));
+    }
+    add(scene, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, 0.065, 6), curbMat, 0, 0, 0, { cast: false, receive: true });
+  }
+  {
+    const gap = Math.asin((PATH_W / 2 + 0.12) / PLAZA_R);
+    for (let k = 0; k < 8; k++) {
+      const a = THREE.MathUtils.degToRad(-90 + k * 45);
+      curbArc(0, 0, PLAZA_R, a + gap, a + Math.PI / 4 - gap);
+    }
+  }
+  // A paved courtyard under a landmark, and a walkway with curbs from the plaza to it
+  function buildWalk(z, a) {
+    const ux = Math.cos(a), uz = Math.sin(a), cx = ux * ZONE_R, cz = uz * ZONE_R;
+    Object.assign(z, { ux, uz, cx, cz });
+    flat(add(scene, new THREE.CircleGeometry(z.pad, 72), padMat, cx, 0.016, cz, { cast: false, receive: true }));
+    const entry = Math.atan2(-uz, -ux), gap = Math.asin((PATH_W / 2 + 0.12) / z.pad);
+    curbArc(cx, cz, z.pad, entry + gap, entry + Math.PI * 2 - gap);
+    const r0 = PLAZA_R, r1 = ZONE_R - z.pad, mid = (r0 + r1) / 2, len = r1 - r0 + 0.6;
+    const geo = new THREE.PlaneGeometry(len, PATH_W);
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (len / PATH_W)); // square pavers whatever the length
+    const walk = add(scene, geo, paverMat, ux * mid, 0.014, uz * mid, { cast: false, receive: true });
+    walk.rotation.set(-Math.PI / 2, -a, 0, "YXZ");
+    for (const s of [-1, 1]) {
+      const off = s * (PATH_W / 2 + 0.05);
+      const curb = add(scene, new THREE.BoxGeometry(r1 - r0, 0.08, 0.1), curbMat, ux * mid - uz * off, 0.04, uz * mid + ux * off, { cast: false, receive: true });
+      curb.rotation.y = -a;
+    }
+  }
+
   const treeMats = [mat(C.tree), mat(C.treeDark)], trunkMat = mat(C.trunk), rockMat = mat(C.rock);
   function tree(x, z, s) {
     const t = new THREE.Group();
@@ -248,17 +424,19 @@ function createWorld() {
     const ra = a + (rand() - 0.5) * 0.3, rr = 16.4 + rand();
     rock(Math.cos(ra) * rr, Math.sin(ra) * rr, 0.8 + rand() * 0.7);
   }
-  // Lamps and trees around the plaza, between the paths
-  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xd9f99d, emissive: 0xd9f99d, emissiveIntensity: 1.6 });
+  // Lamps and trees around the plaza, between the paths; the lamps only light up at night
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xf3f7e6, emissive: 0xd9f99d, emissiveIntensity: 1.6 });
+  const lampLights = [];
   for (let k = 0; k < 8; k++) {
     const a = THREE.MathUtils.degToRad(-90 + 22.5 + k * 45);
     if (k % 2 === 0) {
-      const x = Math.cos(a) * 5, z = Math.sin(a) * 5;
+      const x = Math.cos(a) * 5.2, z = Math.sin(a) * 5.2;
       add(scene, new THREE.CylinderGeometry(0.06, 0.08, 1.9, 6), mat(C.stone), x, 0.95, z);
       add(scene, new THREE.SphereGeometry(0.16, 10, 8), bulbMat, x, 2.0, z, { cast: false });
-      const l = new THREE.PointLight(0xd9f99d, 5, 9, 2);
+      const l = new THREE.PointLight(0xffe6b0, 5, 11, 2);
       l.position.set(x, 2.1, z);
       scene.add(l);
+      lampLights.push(l);
       colliders.push({ x, z, r: 0.2 });
     } else {
       tree(Math.cos(a) * 7.6, Math.sin(a) * 7.6, 0.75);
@@ -373,16 +551,18 @@ function createWorld() {
       const ring = new THREE.Group();
       ring.position.set(0, 2.5, -0.5);
       bench.add(ring);
-      const cube = new RoundedBoxGeometry(0.72, 0.72, 0.72, 2, 0.08);
+      const cube = new THREE.BoxGeometry(0.72, 0.72, 0.72);
+      const blank = new THREE.MeshStandardMaterial({ color: 0xeef1f7, roughness: 0.5 });
       // The tools that matter most get a cube; titles match the tech-stack tiles on the classic page
       const featured = ["React / React Native", "Expo", "TypeScript", "JavaScript", "Next.js", "Laravel",
         "Firebase", "AWS", "MongoDB", "MySQL", "Tailwind CSS", "PHP"];
       const logos = featured.map((t) => document.querySelector(`.logo-grid .logo[title="${t}"] img`)).filter(Boolean);
       const cubes = logos.map((img, i) => {
         const a = (i / logos.length) * Math.PI * 2;
-        const m = add(ring, cube, new THREE.MeshStandardMaterial({ map: logoTexture(img.getAttribute("src")), roughness: 0.5 }),
-          Math.cos(a) * 2.1, Math.sin(i * 1.7) * 0.35, Math.sin(a) * 2.1);
-        m.rotation.set(rand(), rand() * 3, 0);
+        const face = new THREE.MeshStandardMaterial({ map: logoTexture(img.getAttribute("src")), roughness: 0.5 });
+        // Logos on the four sides only, and the cubes stay upright, so every logo reads the right way up
+        const m = add(ring, cube, [face, face, blank, blank, face, face], Math.cos(a) * 2.1, Math.sin(i * 1.7) * 0.35, Math.sin(a) * 2.1);
+        m.rotation.set((rand() - 0.5) * 0.2, rand() * 3, (rand() - 0.5) * 0.2);
         return m;
       });
       pick(bench, z.target);
@@ -518,18 +698,18 @@ function createWorld() {
     },
   };
 
+  // pad = radius of the paved courtyard each landmark stands on
   const ZONES = [
-    { key: "about", title: "About me", labelY: 4.3 },
-    { key: "work", title: "Mobile apps", labelY: 4.4, stand: [0, 1.2] },
-    { key: "web", title: "Web projects", labelY: 4.6 },
-    { key: "skills", title: "Tech stack", labelY: 4.1 },
-    { key: "contact", title: "Contact", labelY: 5.2 },
-    { key: "education", title: "Education", labelY: 3.2 },
-    { key: "achievements", title: "Achievements", labelY: 3.6 },
-    { key: "experience", title: "Experience", labelY: 7.4 },
+    { key: "about", title: "About me", labelY: 4.3, pad: 3.8 },
+    { key: "work", title: "Mobile apps", labelY: 4.4, pad: 6.0, stand: [0, 1.2] },
+    { key: "web", title: "Web projects", labelY: 4.6, pad: 4.3 },
+    { key: "skills", title: "Tech stack", labelY: 4.1, pad: 3.8 },
+    { key: "contact", title: "Contact", labelY: 5.2, pad: 3.4 },
+    { key: "education", title: "Education", labelY: 3.2, pad: 3.4 },
+    { key: "achievements", title: "Achievements", labelY: 3.6, pad: 4.6 },
+    { key: "experience", title: "Experience", labelY: 7.4, pad: 3.4 },
   ];
   const zoneByKey = {};
-  const pathMat = mat(C.path, { flatShading: false });
   ZONES.forEach((z, i) => {
     const a = THREE.MathUtils.degToRad(-90 + i * 45);
     const g = new THREE.Group();
@@ -548,9 +728,7 @@ function createWorld() {
     z.standWorld = g.localToWorld(new THREE.Vector3(sx, 0, sz));
     z.anchor = new THREE.Vector3(g.position.x, z.labelY, g.position.z);
     z.az = Math.atan2(-Math.cos(a), -Math.sin(a)); // camera azimuth that looks straight at this landmark
-    const sr = Math.hypot(z.standWorld.x, z.standWorld.z), len = sr - 4.2, mid = (sr + 4.2) / 2;
-    const p = add(scene, new THREE.BoxGeometry(len, 0.04, 1.5), pathMat, Math.cos(a) * mid, 0.02, Math.sin(a) * mid, { cast: false, receive: true });
-    p.rotation.y = -a;
+    buildWalk(z, a);
 
     const label = document.createElement("button");
     label.type = "button";
@@ -565,6 +743,230 @@ function createWorld() {
     z.label = label;
     zoneByKey[z.key] = z;
   });
+
+  /* ---------- Grass, wildflowers and bushes ---------- */
+  // True where the ground is paved (plaza, courtyards, walkways), with an optional margin
+  function paved(x, z, m = 0) {
+    if (Math.hypot(x, z) < PLAZA_R + m) return true;
+    for (const zn of ZONES) {
+      if (Math.hypot(x - zn.cx, z - zn.cz) < zn.pad + m) return true;
+      const t = x * zn.ux + z * zn.uz, lat = Math.abs(z * zn.ux - x * zn.uz);
+      if (t > PLAZA_R - 0.3 && t < ZONE_R - zn.pad + 0.3 && lat < PATH_W / 2 + 0.15 + m) return true;
+    }
+    return false;
+  }
+  const crowded = (x, z, m) => colliders.some((c) => c.r >= 0.35 && Math.hypot(x - c.x, z - c.z) < c.r + m);
+  function grassSpot(minR, maxR, m) {
+    for (let i = 0; i < 60; i++) {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(lerp(minR * minR, maxR * maxR, rand()));
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (!paved(x, z, m) && !crowded(x, z, m)) return [x, z];
+    }
+    return null;
+  }
+  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), p4 = new THREE.Vector3(), s4 = new THREE.Vector3(), c4 = new THREE.Color();
+
+  { // Bushes around the outer ring, clear of the routes between landmarks
+    const bushMats = [mat(0x3f7f35), mat(0x2f6a2c), mat(0x4e8f3d)], ball = new THREE.IcosahedronGeometry(1, 1);
+    for (let i = 0; i < 16; i++) {
+      const spot = grassSpot(16.2, 20.6, 0.9);
+      if (!spot) continue;
+      const b = new THREE.Group();
+      b.position.set(spot[0], 0, spot[1]);
+      for (let j = 0, k = 3 + ((rand() * 2) | 0); j < k; j++) {
+        const s = 0.38 + rand() * 0.3;
+        const m = add(b, ball, bushMats[j % 3], (rand() - 0.5) * 0.7, s * 0.75, (rand() - 0.5) * 0.7, { receive: true });
+        m.scale.set(s, s * 0.85, s);
+      }
+      scene.add(b);
+      colliders.push({ x: spot[0], z: spot[1], r: 0.75 });
+    }
+  }
+  { // Wildflower patches
+    const palette = [0xffffff, 0xffd54a, 0xff8fb1, 0xc9a6ff, 0xff7a59].map((c) => new THREE.Color(c));
+    const max = 320, flowers = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.055, 0), new THREE.MeshStandardMaterial({ roughness: 0.6, flatShading: true }), max);
+    let n = 0;
+    for (let patch = 0; patch < 18 && n < max; patch++) {
+      const spot = grassSpot(5.6, 20.8, 0.8);
+      if (!spot) continue;
+      const tint = palette[(rand() * palette.length) | 0];
+      for (let i = 0; i < 20 && n < max; i++) {
+        const a = rand() * Math.PI * 2, r = rand() * 1.4, x = spot[0] + Math.cos(a) * r, z = spot[1] + Math.sin(a) * r;
+        if (paved(x, z, 0.1) || Math.hypot(x, z) > ISLAND_R - 0.5) continue;
+        flowers.setMatrixAt(n, m4.compose(p4.set(x, 0.13 + rand() * 0.07, z), q4.identity(), s4.setScalar(0.8 + rand() * 0.6)));
+        flowers.setColorAt(n, rand() < 0.75 ? tint : palette[(rand() * palette.length) | 0]);
+        n++;
+      }
+    }
+    flowers.count = n;
+    flowers.frustumCulled = false;
+    scene.add(flowers);
+  }
+  // Grass tufts that sway in the wind (a small vertex-shader tweak on a standard material)
+  const wind = { value: 0 };
+  {
+    const pos = [], col = [], nor = [], base = new THREE.Color(0x2f5e22), tip = new THREE.Color(0x9ccf6a);
+    for (let k = 0; k < 3; k++) { // three crossed blades per tuft
+      const ang = (k / 3) * Math.PI + rand() * 0.3, c = Math.cos(ang), s = Math.sin(ang);
+      const w = 0.03, h = 0.2 + rand() * 0.08, lean = (rand() - 0.5) * 0.08;
+      pos.push(-w * c, 0, -w * s, w * c, 0, w * s, lean * s, h, -lean * c);
+      for (const v of [base, base, tip]) col.push(v.r, v.g, v.b);
+      for (let j = 0; j < 3; j++) nor.push(0, 1, 0);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    const tuftMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
+    tuftMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWind = wind;
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nuniform float uWind;")
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            float ph = instanceMatrix[3][0] * 0.6 + instanceMatrix[3][2] * 0.45;
+            float sway = sin(uWind * 1.7 + ph) * 0.6 + sin(uWind * 2.9 + ph * 1.7) * 0.25;
+            transformed.x += sway * 0.2 * position.y;
+            transformed.z += sway * 0.1 * position.y;
+          #endif`);
+    };
+    const max = coarse ? 3500 : 7000, tufts = new THREE.InstancedMesh(geo, tuftMat, max);
+    let n = 0;
+    for (let i = 0; i < max * 3 && n < max; i++) {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * (ISLAND_R - 0.4), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (paved(x, z, 0.05) || crowded(x, z, 0.05)) continue;
+      const s = 0.7 + rand() * 0.8;
+      tufts.setMatrixAt(n, m4.compose(p4.set(x, 0, z), q4.setFromEuler(e4.set(0, rand() * Math.PI * 2, 0)), s4.set(s, s * (0.8 + rand() * 0.5), s)));
+      tufts.setColorAt(n, c4.setRGB(0.85 + rand() * 0.25, 0.9 + rand() * 0.2, 0.8 + rand() * 0.2));
+      n++;
+    }
+    tufts.count = n;
+    tufts.frustumCulled = false;
+    tufts.receiveShadow = true;
+    scene.add(tufts);
+  }
+
+  /* ---------- Sky, clouds and stars ---------- */
+  const skyU = { topColor: { value: new THREE.Color() }, horizonColor: { value: new THREE.Color() }, bottomColor: { value: new THREE.Color() } };
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(190, 32, 20), new THREE.ShaderMaterial({
+    uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+    vertexShader: "varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 bottomColor; varying vec3 vDir;
+      void main() {
+        float h = normalize(vDir).y;
+        vec3 col = h >= 0.0 ? mix(horizonColor, topColor, pow(h, 0.55)) : mix(horizonColor, bottomColor, pow(-h, 0.45));
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  sky.renderOrder = -1;
+  sky.frustumCulled = false;
+  scene.add(sky);
+
+  const stars = (() => {
+    const pts = [];
+    for (let i = 0; i < 700; i++) {
+      const r = 70 + Math.random() * 40, th = Math.random() * Math.PI * 2, ph = Math.acos(Math.random() * 1.6 - 0.6);
+      pts.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfe3ff, size: 0.4, fog: false, transparent: true, opacity: 0.85, depthWrite: false }));
+    scene.add(points);
+    return points;
+  })();
+
+  // Puffy clouds drifting around and below the island
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, transparent: true, emissive: 0xffffff, emissiveIntensity: 0.2 });
+  const clouds = new THREE.Group();
+  {
+    const puff = new THREE.IcosahedronGeometry(1, 1);
+    for (let i = 0; i < 14; i++) {
+      const c = new THREE.Group(), n = 4 + ((rand() * 3) | 0);
+      for (let j = 0; j < n; j++) {
+        const m = new THREE.Mesh(puff, cloudMat);
+        m.position.set((j - n / 2) * 1.6 + rand(), rand() * 0.8, rand() * 1.4 - 0.7);
+        m.scale.setScalar(1.3 + rand() * 1.4);
+        c.add(m);
+      }
+      const ang = rand() * Math.PI * 2, rr = 34 + rand() * 30, sz = 1 + rand() * 1.3;
+      c.position.set(Math.cos(ang) * rr, -14 + rand() * 24, Math.sin(ang) * rr);
+      c.rotation.y = rand() * Math.PI;
+      c.scale.set(sz, sz * 0.6, sz);
+      clouds.add(c);
+    }
+    scene.add(clouds);
+    animate((t, dt) => { clouds.rotation.y += dt * 0.006; });
+  }
+
+  /* ---------- Day and night ---------- */
+  const tone = (hex) => new THREE.Color(hex);
+  const TIME = {
+    day: {
+      top: tone(0x2f7fd8), horizon: tone(0xbfe3ff), bottom: tone(0xe3f2ff), fog: tone(0xc9e4fb), hemiSky: tone(0xd6ecff), hemiGround: tone(0x5d8a45),
+      hemi: 1.25, sunColor: tone(0xfff1d6), sun: 3.0, rim: 0.15, fill: 0.35, lamp: 0, bulb: 0.1, stars: 0, clouds: 1, glow: 0, exposure: 1,
+    },
+    night: { // moonlight: dim and blue, so the lamps around the plaza make pools of warm light
+      top: tone(0x04070f), horizon: tone(0x111d38), bottom: tone(0x0b1020), fog: tone(0x0b1020), hemiSky: tone(0x7d9ad6), hemiGround: tone(0x0b1020),
+      hemi: 0.5, sunColor: tone(0x9db4ff), sun: 0.55, rim: 0.45, fill: 0.25, lamp: 9, bulb: 1.8, stars: 0.85, clouds: 0, glow: 1, exposure: 0.95,
+    },
+  };
+  const SUNSET = tone(0xf4a261);
+  function applyTime(d) { // d: 0 = night, 1 = day
+    const N = TIME.night, D = TIME.day;
+    const mixC = (out, k) => out.copy(N[k]).lerp(D[k], d), mixN = (k) => lerp(N[k], D[k], d);
+    mixC(skyU.topColor.value, "top");
+    mixC(skyU.horizonColor.value, "horizon");
+    mixC(skyU.bottomColor.value, "bottom");
+    mixC(scene.fog.color, "fog");
+    const glowUp = Math.sin(Math.PI * d); // a brief sunset glow halfway through the switch
+    skyU.horizonColor.value.lerp(SUNSET, glowUp * 0.45);
+    scene.fog.color.lerp(SUNSET, glowUp * 0.2);
+    mixC(hemi.color, "hemiSky");
+    mixC(hemi.groundColor, "hemiGround");
+    hemi.intensity = mixN("hemi");
+    mixC(sun.color, "sunColor");
+    sun.intensity = mixN("sun");
+    rim.intensity = mixN("rim");
+    fill.intensity = mixN("fill");
+    for (const l of lampLights) l.intensity = mixN("lamp");
+    bulbMat.emissiveIntensity = mixN("bulb");
+    stars.material.opacity = mixN("stars");
+    stars.visible = stars.material.opacity > 0.01;
+    cloudMat.opacity = mixN("clouds");
+    clouds.visible = cloudMat.opacity > 0.01;
+    glowMat.opacity = mixN("glow");
+    edgeGlow.visible = plazaGlow.visible = glowMat.opacity > 0.01;
+    renderer.toneMappingExposure = mixN("exposure");
+  }
+  const timeBtn = $("w-time");
+  const ICON = {
+    sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>',
+  };
+  let dayness = 1, dayTarget = 1;
+  function setTime(mode, instant = false) {
+    dayTarget = mode === "night" ? 0 : 1;
+    if (instant || reduceMotion) {
+      dayness = dayTarget;
+      applyTime(dayness);
+    }
+    try { localStorage.setItem("islandTime", mode); } catch (e) {}
+    const next = mode === "night" ? "day" : "night"; // the button offers the other mode
+    timeBtn.innerHTML = `${next === "night" ? ICON.moon : ICON.sun}<span>${next === "night" ? "Night" : "Day"}</span>`;
+    timeBtn.setAttribute("aria-label", `Switch to ${next}`);
+  }
+  function updateTime(dt) {
+    if (dayness === dayTarget) return;
+    dayness = dayTarget > dayness ? Math.min(dayTarget, dayness + dt / 1.4) : Math.max(dayTarget, dayness - dt / 1.4);
+    applyTime(smooth01(0, 1, dayness));
+  }
+  timeBtn.addEventListener("click", () => setTime(dayTarget > 0.5 ? "night" : "day"));
+  {
+    let saved = null;
+    try { saved = localStorage.getItem("islandTime"); } catch (e) {}
+    setTime(saved === "night" ? "night" : "day", true); // daylight unless the visitor chose night before
+  }
 
   /* ---------- Movement ---------- */
   const keys = new Set();
@@ -917,6 +1319,9 @@ function createWorld() {
     }
     updateCamera(dt, first);
     first = false;
+    updateTime(dt);
+    if (!reduceMotion) wind.value = elapsed;
+    sky.position.copy(camera.position); // the sky dome always surrounds the camera
     updateHover(dt);
     updateLabels();
     renderer.render(scene, camera);
