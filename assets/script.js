@@ -1,11 +1,7 @@
-// Theme toggle: starts light (set on <html>) and remembers the visitor's choice when storage is available
+// Theme toggle: starts dark (set on <html>); a saved choice is applied by the inline script in <head>
 (function () {
   const root = document.documentElement;
   const btn = document.getElementById("theme-toggle");
-  try {
-    const saved = localStorage.getItem("theme");
-    if (saved === "light" || saved === "dark") root.dataset.theme = saved;
-  } catch (e) {}
 
   btn.addEventListener("click", () => {
     const next = root.dataset.theme === "dark" ? "light" : "dark";
@@ -83,5 +79,58 @@
   });
 })();
 
+// Tile glow: tracks the pointer so the accent glow sits under the cursor
+(function () {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const sel = ".tile, .project, .mini, .role, .skill-card, .notes, .card, .edu";
+  document.addEventListener("pointermove", (e) => {
+    const tile = e.target.closest && e.target.closest(sel);
+    if (!tile) return;
+    const r = tile.getBoundingClientRect();
+    tile.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    tile.style.setProperty("--my", `${e.clientY - r.top}px`);
+  }, { passive: true });
+})();
+
+// Local time in Kuala Lumpur
+(function () {
+  const el = document.getElementById("kl-time");
+  if (!el) return;
+  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kuala_Lumpur", hour: "2-digit", minute: "2-digit", hour12: false });
+  const tick = () => { el.textContent = fmt.format(new Date()); };
+  tick();
+  setInterval(tick, 15000);
+})();
+
 document.getElementById("year").textContent = new Date().getFullYear();
+
+// View switch: 3D island (default) or the classic page. <head> picks the starting view.
+(function () {
+  const root = document.documentElement;
+  let world = null;
+  const save = (v) => { try { localStorage.setItem("view", v); } catch (e) {} };
+
+  async function show3D(hash) {
+    root.dataset.view = "3d";
+    try {
+      world = world || await import("./world.js"); // resolved relative to this script
+      world.start();
+      if (hash) world.openHash(hash);
+    } catch (err) {
+      console.error("The 3D island could not load, showing the classic page instead.", err);
+      root.dataset.view = "classic";
+    }
+  }
+  function showClassic() {
+    const hash = world ? world.currentHash() : "";
+    if (world) world.stop();
+    root.dataset.view = "classic";
+    const target = hash && document.querySelector(hash);
+    if (target) target.scrollIntoView(); else window.scrollTo(0, 0);
+  }
+
+  document.getElementById("to-world").addEventListener("click", () => { save("3d"); show3D(); });
+  document.getElementById("to-classic").addEventListener("click", () => { save("classic"); showClassic(); });
+  if (root.dataset.view === "3d") show3D(location.hash);
+})();
 
