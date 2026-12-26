@@ -4,10 +4,12 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createAvatar } from "./avatar.js";
+import { createGrass } from "./grass.js";
+import { createTrees } from "./trees.js";
 
 const C = {
   accent: 0x5eead4, live: 0xc6f36b, bezel: 0x05070d, frame: 0x18223a, stone: 0x46536b,
-  tree: 0x2f7d3a, treeDark: 0x24632e, trunk: 0x6b4a32, rock: 0x7b7f86, gold: 0xf5c451,
+  trunk: 0x6b4a32, rock: 0x7b7f86, gold: 0xf5c451,
 };
 const ISLAND_R = 22, ZONE_R = 14, CHAR_R = 0.35, PLAZA_R = 4.6, PATH_W = 1.8;
 const JOG = 4.0, ACCEL = 8, DECEL = 11; // world units per second (squared)
@@ -202,7 +204,7 @@ function createWorld() {
 
   /* ---------- Island ground ---------- */
   // Seeded randomness so the island looks the same on every visit
-  let seed = 7;
+  let seed = 268290201;
   const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const hash = (a, b, c) => { const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return s - Math.floor(s); };
 
@@ -222,37 +224,6 @@ function createWorld() {
     g.beginPath();
     if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
     g.fill();
-  }
-  function drawGrass(g, s) {
-    g.fillStyle = "#5c9a46";
-    g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 26; i++) { // soft light and dark patches, drawn wrapped so the tile repeats seamlessly
-      const x = rand() * s, y = rand() * s, r = 30 + rand() * 70, light = rand() < 0.5;
-      for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
-        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
-        gr.addColorStop(0, light ? "rgba(150, 200, 95, 0.35)" : "rgba(35, 85, 30, 0.35)");
-        gr.addColorStop(1, "rgba(0, 0, 0, 0)");
-        g.fillStyle = gr;
-        g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
-      }
-    }
-    const blades = ["#4a8a3a", "#6aa951", "#3c7530", "#7fba5e", "#558f3f"];
-    g.lineWidth = 1;
-    for (let i = 0; i < 14000; i++) {
-      const x = rand() * s, y = rand() * s, len = 3 + rand() * 6, ang = -Math.PI / 2 + (rand() - 0.5) * 0.9;
-      g.strokeStyle = blades[(rand() * blades.length) | 0];
-      g.globalAlpha = 0.45 + rand() * 0.55;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-      g.stroke();
-    }
-    g.globalAlpha = 0.6;
-    for (let i = 0; i < 160; i++) {
-      g.fillStyle = rand() < 0.5 ? "#ece6a4" : "#ffffff";
-      g.fillRect(rand() * s, rand() * s, 1.5, 1.5);
-    }
-    g.globalAlpha = 1;
   }
   // Running-bond pavers; one tile spans the walkway's width, and repeats along its length
   function drawPavers(g, s) {
@@ -332,7 +303,6 @@ function createWorld() {
     g.fill();
   }
 
-  const grassMat = new THREE.MeshStandardMaterial({ map: canvasTexture(512, drawGrass, 9), roughness: 0.95 });
   const paverMat = new THREE.MeshStandardMaterial({ map: canvasTexture(512, drawPavers), roughness: 0.85 });
   const plazaMat = new THREE.MeshStandardMaterial({ map: canvasTexture(1024, (g, s) => drawCobbles(g, s, true)), roughness: 0.8 });
   const padMat = new THREE.MeshStandardMaterial({ map: canvasTexture(512, (g, s) => drawCobbles(g, s, false)), roughness: 0.8 });
@@ -340,8 +310,8 @@ function createWorld() {
   const glowMat = new THREE.MeshBasicMaterial({ color: C.accent, transparent: true }); // night-only outlines
 
   const flat = (mesh) => { mesh.rotation.x = -Math.PI / 2; return mesh; };
-  flat(add(scene, new THREE.CircleGeometry(ISLAND_R, 96), grassMat, 0, 0, 0, { cast: false, receive: true }));
-  const lip = add(scene, new THREE.TorusGeometry(ISLAND_R - 0.08, 0.16, 6, 128), mat(0x4f8a3c), 0, -0.02, 0, { cast: false, receive: true });
+  const lawn = flat(add(scene, new THREE.CircleGeometry(ISLAND_R, 96), undefined, 0, 0, 0, { cast: false, receive: true })); // its material comes from grass.js
+  const lip = add(scene, new THREE.TorusGeometry(ISLAND_R - 0.08, 0.16, 6, 128), mat(0x4d6b2c), 0, -0.02, 0, { cast: false, receive: true });
   lip.rotation.x = Math.PI / 2;
   lip.scale.set(1, 1, 0.55);
   add(scene, new THREE.CylinderGeometry(ISLAND_R, ISLAND_R + 0.6, 1.2, 64, 1, true), mat(0x6e4f36), 0, -0.6, 0, { cast: false });
@@ -404,28 +374,22 @@ function createWorld() {
     }
   }
 
-  const treeMats = [mat(C.tree), mat(C.treeDark)], trunkMat = mat(C.trunk), rockMat = mat(C.rock);
-  function tree(x, z, s) {
-    const t = new THREE.Group();
-    t.position.set(x, 0, z);
-    t.scale.setScalar(s);
-    t.rotation.y = rand() * Math.PI;
-    add(t, new THREE.CylinderGeometry(0.12, 0.16, 0.7, 6), trunkMat, 0, 0.35, 0);
-    add(t, new THREE.ConeGeometry(0.85, 1.4, 7), treeMats[0], 0, 1.25, 0);
-    add(t, new THREE.ConeGeometry(0.62, 1.1, 7), treeMats[1], 0, 2.0, 0);
-    scene.add(t);
-    colliders.push({ x, z, r: 0.45 * s });
+  const rockMat = mat(C.rock), trees = []; // the trees themselves are made in trees.js
+  function tree(x, z, s, kind, taller = 1) {
+    trees.push([x, z, s * taller * (kind.startsWith("linden") ? 4.1 : 4.4), rand() * Math.PI * 2, kind]);
+    colliders.push({ x, z, r: 0.45 * s, foot: 0.17 * s });
   }
   function rock(x, z, s) {
     const r = add(scene, new THREE.DodecahedronGeometry(0.5, 0), rockMat, x, 0.2 * s, z, { receive: true });
     r.scale.set(s, s * 0.7, s);
     r.rotation.set(rand(), rand() * 3, rand());
-    colliders.push({ x, z, r: 0.45 * s });
+    colliders.push({ x, z, r: 0.45 * s, foot: 0.45 * s });
   }
   for (let k = 0; k < 8; k++) {
     const a = THREE.MathUtils.degToRad(-90 + 22.5 + k * 45);
-    for (const [dr, da] of [[18.6, -0.06], [20.2, 0.07]]) {
-      tree(Math.cos(a + da) * dr, Math.sin(a + da) * dr, 0.9 + rand() * 0.5);
+    const [first, second] = [["spruce-1", "linden-1"], ["birch-1", "spruce-1"], ["linden-2", "birch-2"]][k % 3];
+    for (const [dr, da, kind] of [[18.6, -0.06, first], [20.2, 0.07, second]]) {
+      tree(Math.cos(a + da) * dr, Math.sin(a + da) * dr, 0.9 + rand() * 0.5, kind);
     }
     const ra = a + (rand() - 0.5) * 0.3, rr = 16.4 + rand();
     rock(Math.cos(ra) * rr, Math.sin(ra) * rr, 0.8 + rand() * 0.7);
@@ -445,7 +409,7 @@ function createWorld() {
       lampLights.push(l);
       colliders.push({ x, z, r: 0.2 });
     } else if (!(hasNow && k === 7)) { // k = 7 (−112.5°) is where the construction site goes
-      tree(Math.cos(a) * 7.6, Math.sin(a) * 7.6, 0.75);
+      tree(Math.cos(a) * 7.6, Math.sin(a) * 7.6, 0.75, k === 3 ? "linden-2" : "birch-1", 1.13);
     }
   }
 
@@ -949,20 +913,22 @@ function createWorld() {
   });
 
   /* ---------- Grass, wildflowers and bushes ---------- */
-  // True where the ground is paved (plaza, courtyards, walkways), with an optional margin
-  function paved(x, z, m = 0) {
-    if (Math.hypot(x, z) < PLAZA_R + m) return true;
+  // Room between a point and the nearest paving (plaza, courtyards, walkways); negative on it
+  function pavingGap(x, z) {
+    const far = (dx, dz) => Math.sqrt(dx * dx + dz * dz); // much faster than Math.hypot, and the lawn asks thousands of times
+    let gap = far(x, z) - PLAZA_R;
     for (const zn of ZONES) {
       const t = x * zn.ux + z * zn.uz, lat = Math.abs(z * zn.ux - x * zn.uz);
       if (zn.at) { // the stepping-stone lane (the site itself is kept clear by its collider)
-        if (t > PLAZA_R && t < zn.R - 1.9 && lat < 0.45 + m) return true;
+        if (t > PLAZA_R && t < zn.R - 1.9) gap = Math.min(gap, lat - 0.45);
         continue;
       }
-      if (Math.hypot(x - zn.cx, z - zn.cz) < zn.pad + m) return true;
-      if (t > PLAZA_R - 0.3 && t < ZONE_R - zn.pad + 0.3 && lat < PATH_W / 2 + 0.15 + m) return true;
+      gap = Math.min(gap, far(x - zn.cx, z - zn.cz) - zn.pad);
+      if (t > PLAZA_R - 0.3 && t < ZONE_R - zn.pad + 0.3) gap = Math.min(gap, lat - PATH_W / 2 - 0.15);
     }
-    return false;
+    return gap;
   }
+  const paved = (x, z, m = 0) => pavingGap(x, z) < m;
   const crowded = (x, z, m) => colliders.some((c) => c.r >= 0.35 && Math.hypot(x - c.x, z - c.z) < c.r + m);
   function grassSpot(minR, maxR, m) {
     for (let i = 0; i < 60; i++) {
@@ -972,7 +938,6 @@ function createWorld() {
     }
     return null;
   }
-  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), p4 = new THREE.Vector3(), s4 = new THREE.Vector3(), c4 = new THREE.Color();
 
   { // Bushes around the outer ring, clear of the routes between landmarks
     const bushMats = [mat(0x3f7f35), mat(0x2f6a2c), mat(0x4e8f3d)], ball = new THREE.IcosahedronGeometry(1, 1);
@@ -987,72 +952,32 @@ function createWorld() {
         m.scale.set(s, s * 0.85, s);
       }
       scene.add(b);
-      colliders.push({ x: spot[0], z: spot[1], r: 0.75 });
+      colliders.push({ x: spot[0], z: spot[1], r: 0.75, foot: 0.45 });
     }
   }
-  { // Wildflower patches
+  const flowers = []; // wildflower patches, each mostly of one colour
+  {
     const palette = [0xffffff, 0xffd54a, 0xff8fb1, 0xc9a6ff, 0xff7a59].map((c) => new THREE.Color(c));
-    const max = 320, flowers = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.055, 0), new THREE.MeshStandardMaterial({ roughness: 0.6, flatShading: true }), max);
-    let n = 0;
-    for (let patch = 0; patch < 18 && n < max; patch++) {
+    for (let patch = 0; patch < 18; patch++) {
       const spot = grassSpot(5.6, 20.8, 0.8);
       if (!spot) continue;
       const tint = palette[(rand() * palette.length) | 0];
-      for (let i = 0; i < 20 && n < max; i++) {
+      for (let i = 0; i < 20; i++) {
         const a = rand() * Math.PI * 2, r = rand() * 1.4, x = spot[0] + Math.cos(a) * r, z = spot[1] + Math.sin(a) * r;
-        if (paved(x, z, 0.1) || Math.hypot(x, z) > ISLAND_R - 0.5) continue;
-        flowers.setMatrixAt(n, m4.compose(p4.set(x, 0.13 + rand() * 0.07, z), q4.identity(), s4.setScalar(0.8 + rand() * 0.6)));
-        flowers.setColorAt(n, rand() < 0.75 ? tint : palette[(rand() * palette.length) | 0]);
-        n++;
+        if (paved(x, z, 0.1) || crowded(x, z, 0) || Math.hypot(x, z) > ISLAND_R - 0.5) continue;
+        flowers.push([x, z, rand() < 0.75 ? tint : palette[(rand() * palette.length) | 0]]);
       }
     }
-    flowers.count = n;
-    flowers.frustumCulled = false;
-    scene.add(flowers);
   }
-  // Grass tufts that sway in the wind (a small vertex-shader tweak on a standard material)
-  const wind = { value: 0 };
-  {
-    const pos = [], col = [], nor = [], base = new THREE.Color(0x2f5e22), tip = new THREE.Color(0x9ccf6a);
-    for (let k = 0; k < 3; k++) { // three crossed blades per tuft
-      const ang = (k / 3) * Math.PI + rand() * 0.3, c = Math.cos(ang), s = Math.sin(ang);
-      const w = 0.03, h = 0.2 + rand() * 0.08, lean = (rand() - 0.5) * 0.08;
-      pos.push(-w * c, 0, -w * s, w * c, 0, w * s, lean * s, h, -lean * c);
-      for (const v of [base, base, tip]) col.push(v.r, v.g, v.b);
-      for (let j = 0; j < 3; j++) nor.push(0, 1, 0);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-    const tuftMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
-    tuftMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uWind = wind;
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nuniform float uWind;")
-        .replace("#include <begin_vertex>", `#include <begin_vertex>
-          #ifdef USE_INSTANCING
-            float ph = instanceMatrix[3][0] * 0.6 + instanceMatrix[3][2] * 0.45;
-            float sway = sin(uWind * 1.7 + ph) * 0.6 + sin(uWind * 2.9 + ph * 1.7) * 0.25;
-            transformed.x += sway * 0.2 * position.y;
-            transformed.z += sway * 0.1 * position.y;
-          #endif`);
-    };
-    const max = coarse ? 3500 : 7000, tufts = new THREE.InstancedMesh(geo, tuftMat, max);
-    let n = 0;
-    for (let i = 0; i < max * 3 && n < max; i++) {
-      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * (ISLAND_R - 0.4), x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (paved(x, z, 0.05) || crowded(x, z, 0.05)) continue;
-      const s = 0.7 + rand() * 0.8;
-      tufts.setMatrixAt(n, m4.compose(p4.set(x, 0, z), q4.setFromEuler(e4.set(0, rand() * Math.PI * 2, 0)), s4.set(s, s * (0.8 + rand() * 0.5), s)));
-      tufts.setColorAt(n, c4.setRGB(0.85 + rand() * 0.25, 0.9 + rand() * 0.2, 0.8 + rand() * 0.2));
-      n++;
-    }
-    tufts.count = n;
-    tufts.frustumCulled = false;
-    tufts.receiveShadow = true;
-    scene.add(tufts);
-  }
+  // The lawn itself (see grass.js); foot is the part of an obstacle that no grass grows through
+  const grass = createGrass({
+    manager, reduceMotion, coarse, flowers, radius: ISLAND_R,
+    gap: (x, z) => pavingGap(x, z) - 0.07, obstacles: colliders.map((c) => [c.x, c.z, c.foot || c.r, !!c.foot]),
+  });
+  lawn.material = grass.ground;
+  scene.add(grass.group);
+  const forest = createTrees({ manager, trees, wind: grass.wind });
+  scene.add(forest.group);
 
   /* ---------- Sky, clouds and stars ---------- */
   const skyU = { topColor: { value: new THREE.Color() }, horizonColor: { value: new THREE.Color() }, bottomColor: { value: new THREE.Color() } };
@@ -1379,7 +1304,7 @@ function createWorld() {
     const p = new THREE.Vector3();
     if (ray.ray.intersectPlane(ground, p) && Math.hypot(p.x, p.z) < ISLAND_R - 1) {
       setMoveTarget(p);
-      marker.position.set(p.x, 0.07, p.z);
+      marker.position.set(p.x, pavingGap(p.x, p.z) > 0 ? 0.2 : 0.07, p.z); // on the lawn it floats on the grass
       markerT = 1;
     }
   });
@@ -1522,7 +1447,7 @@ function createWorld() {
   const clock = new THREE.Clock();
   let elapsed = 0, first = true;
   function frame() {
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const gap = clock.getDelta(), dt = Math.min(gap, 0.05);
     elapsed += dt;
     updateIntro(dt);
     update(dt, elapsed);
@@ -1535,7 +1460,8 @@ function createWorld() {
     updateCamera(dt, first);
     first = false;
     updateTime(dt);
-    if (!reduceMotion) wind.value = elapsed;
+    grass.update(elapsed, gap, camera, canvas.height, pos);
+    forest.update(camera, pos);
     sky.position.copy(camera.position); // the sky dome always surrounds the camera
     updateHover(dt);
     updateLabels();
