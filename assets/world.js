@@ -100,8 +100,11 @@ function createWorld() {
   /* ---------- Loading ---------- */
   const manager = new THREE.LoadingManager();
   manager.onProgress = (_url, done, total) => { progressEl.style.width = `${Math.round((done / total) * 100)}%`; };
-  manager.onLoad = () => { loadingEl.classList.add("done"); beginIntro(); };
-  setTimeout(() => { loadingEl.classList.add("done"); beginIntro(); }, 9000);
+  const begin = () => { loadingEl.classList.add("done"); beginIntro(); };
+  manager.onLoad = begin;
+  // On a slow connection, begin after 9 seconds if the avatar is here to say hello, and after 25 regardless
+  setTimeout(() => avatar.ready.then(begin), 9000);
+  setTimeout(begin, 25000);
   const texLoader = new THREE.TextureLoader(manager);
   const loadTex = (url) => {
     const t = texLoader.load(url);
@@ -447,7 +450,7 @@ function createWorld() {
   }
 
   /* ---------- Avatar (see avatar.js) ---------- */
-  const avatar = createAvatar({ reduceMotion });
+  const avatar = createAvatar({ reduceMotion, manager }); // loads with the rest of the island
   scene.add(avatar.group);
   const pos = avatar.group.position;
   let yaw = Math.PI, yawTarget = Math.PI;
